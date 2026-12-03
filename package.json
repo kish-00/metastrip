@@ -1,0 +1,10 @@
+{
+  "name": "metastrip",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Client-side metadata inspector and safe stripper",
+  "scripts": {
+    "test": "node --test"
+  },
+  "license": "MIT"
+}

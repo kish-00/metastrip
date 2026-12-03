@@ -1,5 +1,7 @@
 # MetaStrip
 
+[![Tests](https://github.com/kish-00/metastrip/actions/workflows/test.yml/badge.svg)](https://github.com/kish-00/metastrip/actions/workflows/test.yml)
+
 > ### 🚀 [**Try it live — https://kish-00.github.io/metastrip/**](https://kish-00.github.io/metastrip/)
 
 **A client-side metadata inspector and safe stripper** for images, audio, video, PDFs, Office documents and ZIP archives. See exactly what a file reveals, remove what can be removed safely, and download an honest audit report of what changed.
@@ -90,7 +92,7 @@ MetaStrip runs **entirely in your browser** via FileReader/Blob APIs. The only n
 
 ### Use the hosted app (easiest)
 
-👉 **[https://kish-00.github.io/metastrip/](https://kish-00.github.io/metastrip/)**
+Open the live demo linked at the top of this page.
 
 1. Drag & drop one file (or use the file picker)
 2. Review the metadata table; GPS coordinates include an OpenStreetMap link
@@ -103,6 +105,14 @@ MetaStrip runs **entirely in your browser** via FileReader/Blob APIs. The only n
 Open `index.html` in any modern browser. That's it — no build, no install, no server needed.
 
 > Note: the parser libraries are loaded from a CDN, so an internet connection is required on first load unless the libraries are vendored locally.
+
+### Run the tests
+
+```bash
+npm test
+```
+
+The unit tests load the in-page engine directly and cover metadata classification, the removed/kept/changed/added report, and ID3, PNG and WAV byte stripping.
 
 ## Optional X-compatible MP4 export
 
@@ -163,4 +173,4 @@ Built for **SafeSpace Hacks** — Cybersecurity / Social Good / Beginner Friendl
 
 ---
 
-**Live demo:** [kish-00.github.io/metastrip](https://kish-00.github.io/metastrip/) · **Repository:** [github.com/kish-00/metastrip](https://github.com/kish-00/metastrip)
+**Repository:** [github.com/kish-00/metastrip](https://github.com/kish-00/metastrip)
