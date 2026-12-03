@@ -147,10 +147,10 @@ Pinned CDN versions: `exifreader@4.54.0`, `jszip@3.10.2`, `pdf-lib@1.17.1`, `med
 | Path | Description |
 | --- | --- |
 | `index.html` | The complete app — HTML, CSS and JS in a single file |
+| `LICENSE` | MIT license |
 | `SKILL.md` | Packaged skill definition (usage guide, full field matrix, pitfalls) |
-| `devpost-draft.md` | Hackathon submission write-up |
-| `metastrip-skill/` | Packaged copy of the skill |
-| `metastrip-skill.zip` | Distributable archive |
+| `test/` | Node test suite for the byte-level engine |
+| `.github/workflows/test.yml` | CI — runs `npm test` on push and PR |
 
 ## Limitations and honest caveats
 

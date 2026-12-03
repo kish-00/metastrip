@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "Client-side metadata inspector and safe stripper",
+  "type": "module",
   "scripts": {
     "test": "node --test"
   },

@@ -1,94 +1,19 @@
 'use strict';
 
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-
-const INDEX = path.join(__dirname, '..', 'index.html');
-
-const EXPORTS = [
-  'formatBytes',
-  'asciiBytes',
-  'bytesEqual',
-  'classifyField',
-  'mergeFieldMaps',
-  'residualSensitiveFields',
-  'getId3v2Range',
-  'getId3v1Range',
-  'getApeTagRange',
-  'stripId3Tags',
-  'stripPngSafe',
-  'stripWavMetadata',
-  'oggCrc32',
-  'xTargetVideoSize'
-];
-
-function makeElement() {
-  const element = {
-    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
-    style: {},
-    value: '',
-    textContent: '',
-    innerHTML: '',
-    disabled: false,
-    addEventListener() {},
-    removeEventListener() {},
-    appendChild() {},
-    removeChild() {},
-    setAttribute() {},
-    removeAttribute() {},
-    click() {},
-    remove() {}
-  };
-  return new Proxy(element, {
-    get(target, prop) {
-      if (prop in target) return target[prop];
-      return () => {};
-    },
-    set(target, prop, value) {
-      target[prop] = value;
-      return true;
-    }
-  });
-}
-
-function loadEngine() {
-  const html = fs.readFileSync(INDEX, 'utf8');
-  const match = html.match(/<script>([\s\S]*?)<\/script>/);
-  assert.ok(match, 'inline engine script should exist in index.html');
-
-  const hook = `\n  Object.assign(globalThis.__metastripEngine, { ${EXPORTS.join(', ')} });\n`;
-  const source = match[1].replace(/\}\)\(\);\s*$/, `${hook}})();`);
-  assert.ok(source.includes('__metastripEngine'), 'test hook should be injected into the engine');
-
-  const context = vm.createContext({
-    __metastripEngine: {},
-    console,
-    TextDecoder,
-    TextEncoder,
-    URL,
-    Blob,
-    setTimeout,
-    clearTimeout,
-    document: {
-      getElementById: () => makeElement(),
-      createElement: () => makeElement(),
-      querySelector: () => makeElement(),
-      body: makeElement(),
-      documentElement: makeElement(),
-      addEventListener() {}
-    },
-    window: {},
-    navigator: { userAgent: 'node-test' }
-  });
-
-  vm.runInContext(source, context, { filename: 'metastrip-engine.js' });
-  return context.__metastripEngine;
-}
-
-const engine = loadEngine();
+import {
+  formatBytes, asciiBytes, bytesEqual
+} from '../src/utils.js';
+import {
+  classifyField, mergeFieldMaps, residualSensitiveFields
+} from '../src/classify.js';
+import {
+  getId3v2Range, getId3v1Range, getApeTagRange, stripId3Tags,
+  stripWavMetadata, oggCrc32
+} from '../src/formats/audio.js';
+import { stripPngSafe } from '../src/formats/image-clean.js';
+import { xTargetVideoSize } from '../src/formats/iso.js';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
 
 function concat(...parts) {
   const total = parts.reduce((sum, part) => sum + part.length, 0);
@@ -105,8 +30,6 @@ function u8(buffer) {
   return new Uint8Array(buffer);
 }
 
-// Values built inside the vm context have a different prototype chain, so
-// normalise them before structural assertions.
 function plain(value) {
   return JSON.parse(JSON.stringify(value));
 }
@@ -120,7 +43,6 @@ function pngChunk(type, data) {
   out.writeUInt32BE(data.length, 0);
   out.write(type, 4, 'ascii');
   Buffer.from(data).copy(out, 8);
-  // stripPngSafe does not validate CRCs, so zeroed CRCs are fine.
   return u8(out);
 }
 
@@ -143,28 +65,28 @@ function wavFile(...chunks) {
 }
 
 test('formatBytes renders human-readable sizes and rejects invalid input', () => {
-  assert.equal(engine.formatBytes(0), '0 B');
-  assert.equal(engine.formatBytes(1024), '1.00 KB');
-  assert.equal(engine.formatBytes(1536), '1.50 KB');
-  assert.equal(engine.formatBytes(-1), '—');
-  assert.equal(engine.formatBytes(Number.NaN), '—');
+  assert.equal(formatBytes(0), '0 B');
+  assert.equal(formatBytes(1024), '1.00 KB');
+  assert.equal(formatBytes(1536), '1.50 KB');
+  assert.equal(formatBytes(-1), '—');
+  assert.equal(formatBytes(Number.NaN), '—');
 });
 
 test('bytesEqual and asciiBytes operate on raw byte arrays', () => {
   const bytes = Uint8Array.from([0x49, 0x44, 0x33, 0x04, 0x00]);
-  assert.equal(engine.bytesEqual(bytes, 'ID3'), true);
-  assert.equal(engine.bytesEqual(bytes, 'ID3', 0), true);
-  assert.equal(engine.bytesEqual(bytes, 'TAG'), false);
-  assert.equal(engine.bytesEqual(bytes, 'ID3', 3), false, 'truncated signature must not match');
-  assert.equal(engine.asciiBytes(bytes, 0, 3), 'ID3');
+  assert.equal(bytesEqual(bytes, 'ID3'), true);
+  assert.equal(bytesEqual(bytes, 'ID3', 0), true);
+  assert.equal(bytesEqual(bytes, 'TAG'), false);
+  assert.equal(bytesEqual(bytes, 'ID3', 3), false, 'truncated signature must not match');
+  assert.equal(asciiBytes(bytes, 0, 3), 'ID3');
 });
 
 test('classifyField flags location, device and identity metadata as high risk', () => {
-  assert.deepEqual(plain(engine.classifyField('exif', 'GPSLatitude', '51.5')), { category: 'location', risk: 'high' });
-  assert.deepEqual(plain(engine.classifyField('exif', 'BodySerialNumber', 'ABC123')), { category: 'device', risk: 'high' });
-  assert.deepEqual(plain(engine.classifyField('xmp', 'Creator', 'Jane Doe')), { category: 'identity', risk: 'high' });
-  assert.deepEqual(plain(engine.classifyField('exif', 'ExposureTime', '1/250')), { category: 'technical', risk: 'low' });
-  assert.deepEqual(plain(engine.classifyField('icc', 'Profile Description', 'ICC')), { category: 'technical', risk: 'low' });
+  assert.deepEqual(plain(classifyField('exif', 'GPSLatitude', '51.5')), { category: 'location', risk: 'high' });
+  assert.deepEqual(plain(classifyField('exif', 'BodySerialNumber', 'ABC123')), { category: 'device', risk: 'high' });
+  assert.deepEqual(plain(classifyField('xmp', 'Creator', 'Jane Doe')), { category: 'identity', risk: 'high' });
+  assert.deepEqual(plain(classifyField('exif', 'ExposureTime', '1/250')), { category: 'technical', risk: 'low' });
+  assert.deepEqual(plain(classifyField('icc', 'Profile Description', 'ICC')), { category: 'technical', risk: 'low' });
 });
 
 test('mergeFieldMaps separates removed, kept, changed and added fields', () => {
@@ -177,7 +99,7 @@ test('mergeFieldMaps separates removed, kept, changed and added fields', () => {
     { id: 'exif:Software', value: 'Editor 2' },
     { id: 'exif:Orientation', value: '1' }
   ];
-  const result = engine.mergeFieldMaps(before, after);
+  const result = mergeFieldMaps(before, after);
 
   assert.deepEqual(result.removed.map(f => f.id), ['exif:Author', 'exif:GPSLatitude']);
   assert.deepEqual(result.kept, []);
@@ -192,7 +114,7 @@ test('residualSensitiveFields keeps only medium and high risk fields', () => {
     { id: 'c', risk: 'low' },
     { id: 'd', risk: 'technical' }
   ];
-  assert.deepEqual(engine.residualSensitiveFields(fields).map(f => f.id), ['a', 'b']);
+  assert.deepEqual(residualSensitiveFields(fields).map(f => f.id), ['a', 'b']);
 });
 
 test('getId3 helpers detect ID3v2 headers and ID3v1 trailers', () => {
@@ -202,9 +124,9 @@ test('getId3 helpers detect ID3v2 headers and ID3v1 trailers', () => {
   const v1 = new Uint8Array(128);
   v1.set(Buffer.from('TAG', 'ascii'));
 
-  assert.deepEqual(plain(engine.getId3v2Range(v2)), { start: 0, end: 15 });
-  assert.deepEqual(plain(engine.getId3v1Range(concat(payload, v1))), { start: 5, end: 133 });
-  assert.equal(engine.getId3v1Range(payload), null);
+  assert.deepEqual(plain(getId3v2Range(v2)), { start: 0, end: 15 });
+  assert.deepEqual(plain(getId3v1Range(concat(payload, v1))), { start: 5, end: 133 });
+  assert.equal(getId3v1Range(payload), null);
 });
 
 test('stripId3Tags removes ID3v2 and ID3v1 tags while preserving audio bytes', () => {
@@ -215,7 +137,7 @@ test('stripId3Tags removes ID3v2 and ID3v1 tags while preserving audio bytes', (
   v1.set(Buffer.from('TAG', 'ascii'));
   const input = concat(header, payload, audio, v1);
 
-  const result = engine.stripId3Tags(input);
+  const result = stripId3Tags(input);
 
   assert.deepEqual(Array.from(result.bytes), Array.from(audio));
   assert.equal(result.method, 'byte surgery');
@@ -226,7 +148,7 @@ test('stripId3Tags removes ID3v2 and ID3v1 tags while preserving audio bytes', (
 
 test('stripId3Tags leaves tag-free audio untouched', () => {
   const audio = Uint8Array.from([0xff, 0xfb, 0x90, 0x64]);
-  const result = engine.stripId3Tags(audio);
+  const result = stripId3Tags(audio);
 
   assert.equal(result.bytes, audio);
   assert.deepEqual(plain(result.actions), []);
@@ -241,7 +163,7 @@ test('stripPngSafe removes textual/EXIF/timestamp chunks and trailing bytes', ()
   const trailing = Uint8Array.from([9, 9, 9]);
   const input = concat(signature, ihdr, text, idat, iend, trailing);
 
-  const result = engine.stripPngSafe(input);
+  const result = stripPngSafe(input);
   const output = ascii(result.bytes);
 
   assert.equal(result.method, 'byte surgery');
@@ -256,7 +178,7 @@ test('stripPngSafe removes textual/EXIF/timestamp chunks and trailing bytes', ()
 
 test('stripPngSafe is a no-op for non-PNG input', () => {
   const input = Uint8Array.from([1, 2, 3, 4]);
-  const result = engine.stripPngSafe(input);
+  const result = stripPngSafe(input);
   assert.equal(result.bytes, input);
   assert.deepEqual(plain(result.actions), []);
 });
@@ -267,7 +189,7 @@ test('stripWavMetadata removes LIST/INFO chunks and keeps fmt/data chunks', () =
   const data = wavChunk('data', Uint8Array.from([1, 2, 3, 4]));
   const input = wavFile(fmt, list, data);
 
-  const result = engine.stripWavMetadata(input);
+  const result = stripWavMetadata(input);
   const output = ascii(result.bytes);
 
   assert.equal(result.method, 'byte surgery');
@@ -280,13 +202,13 @@ test('stripWavMetadata removes LIST/INFO chunks and keeps fmt/data chunks', () =
 });
 
 test('oggCrc32 matches the Ogg CRC-32 reference values', () => {
-  assert.equal(engine.oggCrc32(Uint8Array.from([])), 0x0);
-  assert.equal(engine.oggCrc32(Buffer.from('123456789', 'latin1')), 0x89a1897f);
-  assert.equal(engine.oggCrc32(Buffer.from('OggS', 'latin1')), 0x5fb0a94f);
+  assert.equal(oggCrc32(Uint8Array.from([])), 0x0);
+  assert.equal(oggCrc32(Buffer.from('123456789', 'latin1')), 0x89a1897f);
+  assert.equal(oggCrc32(Buffer.from('OggS', 'latin1')), 0x5fb0a94f);
 });
 
 test('xTargetVideoSize scales oversized video and leaves in-bounds video alone', () => {
-  assert.deepEqual(plain(engine.xTargetVideoSize(1920, 1080)), { width: 1280, height: 720, fit: 'contain' });
-  assert.equal(engine.xTargetVideoSize(640, 480), null);
-  assert.deepEqual(plain(engine.xTargetVideoSize(16, 16)), { width: 32, height: 32, fit: 'contain' });
+  assert.deepEqual(plain(xTargetVideoSize(1920, 1080)), { width: 1280, height: 720, fit: 'contain' });
+  assert.equal(xTargetVideoSize(640, 480), null);
+  assert.deepEqual(plain(xTargetVideoSize(16, 16)), { width: 32, height: 32, fit: 'contain' });
 });
