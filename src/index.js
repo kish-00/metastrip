@@ -86,8 +86,20 @@ function resetStateUI() {
   });
   const metaBody = $('metaBody');
   const reportBody = $('reportBody');
+  const techBody = $('techBody');
+  const keptBody = $('keptBody');
   if (metaBody) metaBody.innerHTML = '';
   if (reportBody) reportBody.innerHTML = '';
+  if (techBody) techBody.innerHTML = '';
+  if (keptBody) keptBody.innerHTML = '';
+  const privacySummary = $('privacySummary');
+  if (privacySummary) { privacySummary.classList.add('hidden'); privacySummary.textContent = ''; }
+  const sensitiveTable = $('sensitiveTable');
+  if (sensitiveTable) sensitiveTable.classList.add('hidden');
+  const technicalDetails = $('technicalDetails');
+  if (technicalDetails) technicalDetails.classList.add('hidden');
+  const keptDetails = $('keptDetails');
+  if (keptDetails) keptDetails.classList.add('hidden');
   const metaEmpty = $('metaEmpty');
   const reportEmpty = $('reportEmpty');
   if (metaEmpty) metaEmpty.classList.add('hidden');
@@ -184,19 +196,52 @@ function setStatus(kind, text) {
 
 function renderInspection(inspection) {
   const body = $('metaBody');
+  const techBody = $('techBody');
   body.innerHTML = '';
+  techBody.innerHTML = '';
+  const sensitive = inspection.fields.filter(field => field.risk === 'high' || field.risk === 'medium');
+  const technical = inspection.fields.filter(field => field.risk !== 'high' && field.risk !== 'medium');
+  const privacySummary = $('privacySummary');
+  const sensitiveTable = $('sensitiveTable');
+  const technicalDetails = $('technicalDetails');
+
   if (!inspection.fields.length) {
     $('metaEmpty').classList.remove('hidden');
+    privacySummary.classList.add('hidden');
+    sensitiveTable.classList.add('hidden');
+    technicalDetails.classList.add('hidden');
   } else {
     $('metaEmpty').classList.add('hidden');
-    for (const field of inspection.fields) {
-      const row = document.createElement('tr');
-      row.innerHTML =
-        `<td>${escapeHtml(field.category)}</td>` +
-        `<td><strong>${escapeHtml(field.label)}</strong><div class="meta" style="color:var(--muted);font-size:.78rem;">${escapeHtml(field.source)}</div></td>` +
-        `<td>${escapeHtml(field.value)}</td>` +
-        `<td><span class="risk ${field.risk}">${escapeHtml(field.risk)}</span></td>`;
-      body.appendChild(row);
+    if (sensitive.length) {
+      privacySummary.textContent = `${sensitive.length} sensitive field${sensitive.length === 1 ? '' : 's'} found — review before sharing.`;
+      privacySummary.classList.remove('hidden');
+      sensitiveTable.classList.remove('hidden');
+      for (const field of sensitive) {
+        const row = document.createElement('tr');
+        row.innerHTML =
+          `<td><div class="field-name"><strong>${escapeHtml(field.label)}</strong>` +
+          `<span class="risk-badge ${escapeHtml(field.risk)}">${escapeHtml(field.risk)}</span></div>` +
+          `<div class="meta-sub">${escapeHtml(field.source)}</div></td>` +
+          `<td>${escapeHtml(field.value)}</td>`;
+        body.appendChild(row);
+      }
+    } else {
+      privacySummary.textContent = 'No sensitive metadata found. Only technical details were detected.';
+      privacySummary.classList.remove('hidden');
+      sensitiveTable.classList.add('hidden');
+    }
+    if (technical.length) {
+      technicalDetails.classList.remove('hidden');
+      $('techCount').textContent = String(technical.length);
+      for (const field of technical) {
+        const row = document.createElement('tr');
+        row.innerHTML =
+          `<td>${escapeHtml(field.label)}</td>` +
+          `<td>${escapeHtml(field.value)}</td>`;
+        techBody.appendChild(row);
+      }
+    } else {
+      technicalDetails.classList.add('hidden');
     }
   }
   $('metaSection').classList.remove('hidden');
@@ -204,8 +249,10 @@ function renderInspection(inspection) {
   original.innerHTML = '';
   original.appendChild(makePreview(inspection.file, inspection));
   $('previewGrid').classList.remove('hidden');
-  $('stripBtn').disabled = !inspection.canClean;
-  $('stripBtn').innerHTML = inspection.canClean ? 'Strip metadata safely' : 'No safe cleaning available';
+  const stripBtn = $('stripBtn');
+  stripBtn.disabled = !inspection.canClean;
+  stripBtn.className = inspection.canClean ? 'btn btn-primary' : 'btn btn-outline';
+  stripBtn.textContent = inspection.canClean ? 'Strip metadata safely' : 'No safe cleaning available';
   renderCompatibility(inspection);
 }
 
@@ -222,21 +269,35 @@ function renderCompatibility(inspection) {
   }
 
   section.classList.remove('hidden');
-  const issues = compatibility.issues.length
-    ? `<div><strong>Blocking issues:</strong><ul>${compatibility.issues.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul></div>`
-    : '';
-  const recommendations = compatibility.recommendations.length
-    ? `<div><strong>Checks:</strong><ul>${compatibility.recommendations.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul></div>`
-    : '';
+  const detailItems = [];
+  if (compatibility.issues.length) {
+    detailItems.push(`<div><strong>Blocking issues</strong><ul>${compatibility.issues.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul></div>`);
+  }
+  if (compatibility.recommendations.length) {
+    detailItems.push(`<div><strong>Notes</strong><ul>${compatibility.recommendations.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul></div>`);
+  }
+  const verdict = compatibility.ok
+    ? 'This file matches the checked X upload requirements.'
+    : `X may reject this file — ${compatibility.issues[0]}` +
+      (compatibility.issues.length > 1 ? ` (+${compatibility.issues.length - 1} more — see details)` : '');
   notice.className = compatibility.ok ? 'notice ok' : 'notice';
-  notice.innerHTML = `<strong>${escapeHtml(compatibility.platform)}:</strong> ${escapeHtml(compatibility.summary)}${issues}${recommendations}`;
-  if (compatibility.canLocalExport && inspection.canClean) {
+  notice.innerHTML =
+    `<strong>X/Twitter:</strong> ${escapeHtml(verdict)}` +
+    (detailItems.length ? `<details class="compat-details"><summary>Details</summary>${detailItems.join('')}</details>` : '');
+
+  const fixAvailable = compatibility.canLocalExport && inspection.canClean;
+  button.className = compatibility.ok ? 'btn btn-outline' : 'btn btn-primary';
+  if (fixAvailable) {
     button.classList.remove('hidden');
     button.disabled = false;
     button.textContent = compatibility.ok ? 'Create X-compatible cleaned MP4' : 'Fix and create X-compatible MP4';
   } else {
     button.classList.add('hidden');
     button.disabled = true;
+  }
+  const stripButton = $('stripBtn');
+  if (stripButton && inspection.canClean) {
+    stripButton.className = (fixAvailable && !compatibility.ok) ? 'btn btn-outline' : 'btn btn-primary';
   }
 }
 
@@ -644,41 +705,49 @@ async function handleXCompatibleExport() {
 function renderResult(result) {
   const { diff, residual } = result;
   $('resultSection').classList.remove('hidden');
-  const reportRows = [];
-
-  diff.removed.forEach(field => {
-    reportRows.push({ outcome: 'Removed', field });
-  });
-  diff.kept.forEach(field => {
-    reportRows.push({ outcome: 'Kept', field });
-  });
-  diff.changed.forEach(field => {
-    reportRows.push({ outcome: 'Changed', field });
-  });
-  diff.added.forEach(field => {
-    reportRows.push({ outcome: 'Added', field });
-  });
+  const changedRows = [
+    ...diff.removed.map(field => ({ outcome: 'Removed', field })),
+    ...diff.changed.map(field => ({ outcome: 'Changed', field })),
+    ...diff.added.map(field => ({ outcome: 'Added', field }))
+  ];
 
   const body = $('reportBody');
   body.innerHTML = '';
-  if (!reportRows.length) {
+  if (!changedRows.length) {
     $('reportEmpty').classList.remove('hidden');
   } else {
     $('reportEmpty').classList.add('hidden');
-    for (const row of reportRows) {
+    for (const row of changedRows) {
       const field = row.field;
       const value = row.outcome === 'Changed'
         ? `${field.value} → ${field.afterValue}`
         : field.value;
+      const cls = row.outcome.toLowerCase();
       const tr = document.createElement('tr');
-      tr.className = row.outcome.toLowerCase();
+      tr.className = cls;
       tr.innerHTML =
-        `<td><span class="outcome ${row.outcome.toLowerCase()}">${row.outcome}</span></td>` +
-        `<td>${escapeHtml(field.category)}</td>` +
-        `<td><strong>${escapeHtml(field.label)}</strong><div style="color:var(--muted);font-size:.78rem;">${escapeHtml(field.source)}</div></td>` +
+        `<td><span class="outcome ${cls}">${row.outcome}</span></td>` +
+        `<td><strong>${escapeHtml(field.label)}</strong></td>` +
         `<td>${escapeHtml(value)}</td>`;
       body.appendChild(tr);
     }
+  }
+
+  const keptDetails = $('keptDetails');
+  const keptBody = $('keptBody');
+  keptBody.innerHTML = '';
+  if (diff.kept.length) {
+    keptDetails.classList.remove('hidden');
+    $('keptCount').textContent = String(diff.kept.length);
+    for (const field of diff.kept) {
+      const tr = document.createElement('tr');
+      tr.innerHTML =
+        `<td>${escapeHtml(field.label)}</td>` +
+        `<td>${escapeHtml(field.value)}</td>`;
+      keptBody.appendChild(tr);
+    }
+  } else {
+    keptDetails.classList.add('hidden');
   }
 
   $('statMethod').textContent = result.cleaned.method;
@@ -687,7 +756,7 @@ function renderResult(result) {
   $('statSize').textContent = `${formatBytes(result.beforeSize)} → ${formatBytes(result.afterSize)}`;
 
   const actions = result.cleaned.actions && result.cleaned.actions.length
-    ? `<div style="margin-bottom:12px;font-size:.85rem;color:var(--muted);">Actions: ${result.cleaned.actions.map(escapeHtml).join(' · ')}</div>`
+    ? `<details class="compat-details"><summary>What was done</summary><ul>${result.cleaned.actions.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul></details>`
     : '';
   const residualText = residual.length
     ? `<div class="notice danger"><strong>Verification blocked:</strong> ${residual.length} sensitive metadata field(s) were still found after cleaning.${residual.slice(0, 8).map(f => `<div>${escapeHtml(f.label)}: ${escapeHtml(f.value)}</div>`).join('')}</div>`

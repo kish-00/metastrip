@@ -43,6 +43,12 @@
     margin-bottom: 8px;
   }
 
+  h1 a {
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
   h1 .accent { color: var(--accent); }
 
   p.tagline { color: var(--muted); font-size: 1rem; max-width: 70ch; }
@@ -97,6 +103,8 @@
   .btn-primary:hover { filter: brightness(1.1); }
   .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--fg); }
   .btn-outline:hover { border-color: var(--accent); }
+  .btn-ghost { background: transparent; color: var(--muted); }
+  .btn-ghost:hover { color: var(--accent); }
   .btn-danger { background: var(--danger); color: #fff; }
   .btn-danger:hover { filter: brightness(1.1); }
 
@@ -219,16 +227,52 @@
   .outcome.added { color: var(--warn); }
   .outcome.changed { color: var(--purple); }
 
-  .risk {
-    font-size: 0.72rem;
+  .risk-badge {
+    font-size: 0.65rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid currentcolor;
   }
 
-  .risk.high { color: var(--danger); }
-  .risk.medium { color: var(--warn); }
-  .risk.low { color: var(--muted); }
+  .risk-badge.high { color: var(--danger); }
+  .risk-badge.medium { color: var(--warn); }
+
+  .field-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .meta-sub { color: var(--muted); font-size: 0.75rem; margin-top: 2px; }
+
+  .privacy-summary {
+    color: var(--muted);
+    font-size: 0.85rem;
+    margin-bottom: 8px;
+  }
+
+  details.tech-details,
+  details.compat-details { margin-top: 12px; }
+
+  details.tech-details > summary,
+  details.compat-details > summary {
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 0.82rem;
+    user-select: none;
+  }
+
+  details.tech-details > summary:hover,
+  details.compat-details > summary:hover { color: var(--accent); }
+
+  details.tech-details table.meta { margin-top: 8px; }
+
+  details.compat-details ul { margin: 6px 0 10px 18px; }
+  details.compat-details ul:last-child { margin-bottom: 0; }
 
   .empty-state { color: var(--muted); font-size: 0.85rem; font-style: italic; }
 
@@ -311,7 +355,7 @@
 <body>
 
 <header>
-  <h1>MetaStrip <span class="accent">●</span></h1>
+  <h1><a href="" title="Refresh page">MetaStrip <span class="accent">●</span></a></h1>
   <p class="tagline">Inspect and safely remove hidden metadata from images, audio, video, documents and archives. Everything runs in your browser; your files are not uploaded.</p>
 </header>
 
@@ -343,24 +387,30 @@
 
   <div id="metaSection">
     <h3 style="margin-bottom: 8px; font-size: 1.05rem;">Metadata found in this file</h3>
-    <table class="meta">
+    <p id="privacySummary" class="privacy-summary hidden"></p>
+    <table class="meta hidden" id="sensitiveTable">
       <thead>
-        <tr><th>Category</th><th>Field</th><th>Value</th><th>Risk</th></tr>
+        <tr><th>Field</th><th>Value</th></tr>
       </thead>
       <tbody id="metaBody"></tbody>
     </table>
+    <details id="technicalDetails" class="tech-details hidden">
+      <summary>Technical details (<span id="techCount">0</span>)</summary>
+      <table class="meta">
+        <tbody id="techBody"></tbody>
+      </table>
+    </details>
     <p id="metaEmpty" class="empty-state hidden">No readable metadata detected.</p>
   </div>
 
   <div id="compatibilitySection" class="hidden">
-    <h3 style="margin-bottom: 8px; font-size: 1.05rem;">Upload compatibility</h3>
     <div id="compatibilityNotice"></div>
   </div>
 
   <div id="actionBar" class="action-bar hidden">
-    <button class="btn btn-outline" id="resetBtn">Choose another file</button>
-    <button class="btn btn-danger" id="stripBtn">Strip metadata safely</button>
-    <button class="btn btn-primary hidden" id="xExportBtn">Create X-compatible cleaned MP4</button>
+    <button class="btn btn-primary" id="stripBtn">Strip metadata safely</button>
+    <button class="btn btn-outline hidden" id="xExportBtn">Create X-compatible cleaned MP4</button>
+    <button class="btn btn-ghost" id="resetBtn">Choose another file</button>
   </div>
 
   <div id="resultSection" class="hidden">
@@ -376,10 +426,16 @@
     <h3 style="margin-bottom: 8px; font-size: 1.05rem;">What was stripped and what was kept</h3>
     <table class="meta">
       <thead>
-        <tr><th>Outcome</th><th>Category</th><th>Field</th><th>Value</th></tr>
+        <tr><th>Outcome</th><th>Field</th><th>Value</th></tr>
       </thead>
       <tbody id="reportBody"></tbody>
     </table>
+    <details id="keptDetails" class="tech-details hidden">
+      <summary>Unchanged technical details (<span id="keptCount">0</span>)</summary>
+      <table class="meta">
+        <tbody id="keptBody"></tbody>
+      </table>
+    </details>
     <p id="reportEmpty" class="empty-state hidden">No metadata fields changed.</p>
 
     <div class="action-bar">
