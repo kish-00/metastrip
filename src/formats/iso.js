@@ -311,11 +311,12 @@ export function cleanIsoBytes(bytes) {
   return { bytes: out, actions, method: 'in-place erase', bytesRemoved: stats.neutralizedBytes };
 }
 
-export function xTargetVideoSize(width, height) {
-  const maxWidth = 1280;
-  const maxHeight = 1024;
+export function socialTargetVideoSize(width, height) {
   const minWidth = 32;
   const minHeight = 32;
+  const landscape = width >= height;
+  const maxWidth = landscape ? 1920 : 1200;
+  const maxHeight = landscape ? 1200 : 1920;
   if (width < minWidth || height < minHeight || width > maxWidth || height > maxHeight) {
     const scale = Math.min(maxWidth / width, maxHeight / height, 1);
     const scaledWidth = Math.max(minWidth, Math.floor((width * scale) / 2) * 2);

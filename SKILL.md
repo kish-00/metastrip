@@ -24,7 +24,7 @@ Nothing is uploaded. There is no backend, build step, or install step.
 - Verify that a cleaned copy really no longer contains the fields you care about
 - Produce an honest audit trail: removed vs. intentionally preserved vs. residual/blocked
 
-Don't use for: editing individual metadata values, batch processing folders, general-purpose media transcoding, or guaranteeing anonymity. Metadata removal is not anonymization: visible content, file names, and statistical fingerprints remain. The only transcoding path is the optional X/Twitter-compatible MP4 export.
+Don't use for: editing individual metadata values, batch processing folders, general-purpose media transcoding, or guaranteeing anonymity. Metadata removal is not anonymization: visible content, file names, and statistical fingerprints remain. The only transcoding path is video stripping when the source fails the social-media baseline.
 
 ## Supported Formats
 
@@ -34,7 +34,7 @@ Don't use for: editing individual metadata values, batch processing folders, gen
 | --- | --- | --- |
 | Images | JPEG, PNG, GIF, WebP, TIFF, BMP, SVG | Surgical byte removal; no canvas re-encode |
 | Audio | MP3, WAV, FLAC, OGG/Vorbis/Opus, M4A | Tag removal or comment-header rewrite; audio packets untouched |
-| Video | MP4, MOV, M4V, WebM, MKV | In-place atom erase (ISO-BMFF) or copy-only remux (Matroska/WebM); optional X-compatible MP4 export can transcode incompatible video |
+| Video | MP4, MOV, M4V, WebM, MKV | In-place atom erase (ISO-BMFF) or copy-only remux (Matroska/WebM); video that fails the social baseline is transcoded to a compatible MP4 in the same strip step |
 | Documents | PDF | PDF object rewrite; content streams untouched |
 | Documents | DOCX, XLSX, PPTX | OOXML package rewrite |
 | Documents | ODT, ODS, ODP | OpenDocument package rewrite |
@@ -84,7 +84,7 @@ Open `index.html` in a modern browser, or visit the hosted copy at https://kish-
 3. Click **Strip metadata safely**
 4. Read the report: **Removed**, **Kept**, **Changed**, **Added**, and any residual/blocked warnings
 5. Only after reviewing the report, click **Download cleaned file**
-6. For a video that X/Twitter would reject, use **Create X-compatible cleaned MP4** when shown; this can transcode the video and is labelled separately in the report.
+6. Stripping a video also makes it social-compatible when needed: compliant sources stay lossless, non-compliant ones are transcoded to an H.264/AAC-LC MP4 and verified in the report.
 
 Cleaning never auto-downloads.
 
@@ -110,7 +110,7 @@ Cleaning never auto-downloads.
 - **Cleaning is not anonymization.** Visible content, filenames, and content fingerprints remain.
 - **Preserved orientation and ICC profiles are deliberate.** ICC identifying fields are neutralized so the profile still renders correctly while the color-transform bytes remain. They are reported as Changed or Kept as appropriate; removing the whole profile can discolour the image.
 - **ISO-BMFF in-place erase keeps file size roughly constant.** Removed atoms are replaced with empty `free` boxes so media offsets do not move. The report labels this method.
-- **The X-compatible export is not lossless.** It may re-encode video to H.264/AAC-LC so X accepts the upload; local encoder availability and actual output size vary.
+- **Social-compatible video conversion is not lossless.** It runs only when the source fails the shared baseline and may re-encode video to H.264/AAC-LC; local encoder availability and actual output size vary.
 - **Matroska/WebM cleaning is a copy-only remux.** Packets are copied without transcoding, but the container bytes are rewritten.
 - **Office/ODF cleaning preserves visible tracked changes and comments**, but clears their author names, initials, dates and revision IDs. Reviewing the content itself is still your responsibility.
 - **Digitally signed or encrypted packages are inspect-only.** Rewriting would break signatures or is impossible without credentials.

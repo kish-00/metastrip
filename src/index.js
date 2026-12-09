@@ -16,10 +16,10 @@ import {
   stripId3Tags, stripWavMetadata, stripFlacMetadata, stripOggVorbisComment
 } from './formats/audio.js';
 import {
-  parseIsoMedia, cleanIsoBytes, xTargetVideoSize
+  parseIsoMedia, cleanIsoBytes
 } from './formats/iso.js';
 import {
-  inspectIsoMediaTracks, assessXUploadCompatibility, createXCompatibleMp4, cleanWebmFile
+  inspectIsoMediaTracks, inspectWebmMedia, createSocialCompatibleMp4, cleanWebmFile
 } from './formats/media.js';
 import { inspectZipContainer, cleanZipFile } from './formats/document.js';
 import { parsePdfDocument, cleanPdfFile } from './formats/pdf.js';
@@ -28,9 +28,6 @@ import {
   escapeHtml, formatBytes, asciiBytes, bytesEqual, displayValue,
   loadLibrary, MAX_INSPECT_BYTES, MAX_WEBM_BUFFER
 } from './utils.js';
-
-const X_VIDEO_BITRATE = 5000000;
-const X_AUDIO_BITRATE = 128000;
 
 const CDN = {
   exifreader: 'https://cdn.jsdelivr.net/npm/exifreader@4.54.0/+esm',
@@ -113,11 +110,9 @@ function resetStateUI() {
   const fileInput = $('fileInput');
   if (fileInput) fileInput.value = '';
   const stripBtn = $('stripBtn');
-  if (stripBtn) { stripBtn.disabled = false; stripBtn.innerHTML = 'Strip metadata safely'; }
+  if (stripBtn) { stripBtn.disabled = false; stripBtn.className = 'btn btn-primary'; stripBtn.innerHTML = 'Strip metadata safely'; }
   const downloadBtn = $('downloadBtn');
   if (downloadBtn) downloadBtn.disabled = false;
-  const xExportBtn = $('xExportBtn');
-  if (xExportBtn) { xExportBtn.disabled = true; xExportBtn.classList.add('hidden'); xExportBtn.textContent = 'Create X-compatible cleaned MP4'; }
 }
 
 function initEventHandlers() {
@@ -154,7 +149,6 @@ function initEventHandlers() {
   });
 
   $('stripBtn').addEventListener('click', handleStrip);
-  $('xExportBtn').addEventListener('click', handleXCompatibleExport);
 }
 
 initEventHandlers();
@@ -252,19 +246,21 @@ function renderInspection(inspection) {
   const stripBtn = $('stripBtn');
   stripBtn.disabled = !inspection.canClean;
   stripBtn.className = inspection.canClean ? 'btn btn-primary' : 'btn btn-outline';
-  stripBtn.textContent = inspection.canClean ? 'Strip metadata safely' : 'No safe cleaning available';
+  stripBtn.textContent = stripButtonLabel(inspection);
   renderCompatibility(inspection);
+}
+
+function stripButtonLabel(inspection) {
+  if (!inspection.canClean) return 'No safe cleaning available';
+  return inspection.category === 'video' ? 'Strip metadata & make compatible' : 'Strip metadata safely';
 }
 
 function renderCompatibility(inspection) {
   const section = $('compatibilitySection');
   const notice = $('compatibilityNotice');
-  const button = $('xExportBtn');
   const compatibility = inspection.compatibility;
   if (!compatibility) {
     section.classList.add('hidden');
-    button.classList.add('hidden');
-    button.disabled = true;
     return;
   }
 
@@ -273,32 +269,20 @@ function renderCompatibility(inspection) {
   if (compatibility.issues.length) {
     detailItems.push(`<div><strong>Blocking issues</strong><ul>${compatibility.issues.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul></div>`);
   }
+  if (compatibility.capabilities && compatibility.capabilities.length) {
+    detailItems.push(`<div><strong>Local limits</strong><ul>${compatibility.capabilities.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul></div>`);
+  }
   if (compatibility.recommendations.length) {
     detailItems.push(`<div><strong>Notes</strong><ul>${compatibility.recommendations.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul></div>`);
   }
   const verdict = compatibility.ok
-    ? 'This file matches the checked X upload requirements.'
-    : `X may reject this file — ${compatibility.issues[0]}` +
+    ? `This file meets the shared social baseline — compatible with ${compatibility.platforms.join(', ')}.`
+    : `Some platforms may reject this file — ${compatibility.issues[0]}` +
       (compatibility.issues.length > 1 ? ` (+${compatibility.issues.length - 1} more — see details)` : '');
   notice.className = compatibility.ok ? 'notice ok' : 'notice';
   notice.innerHTML =
-    `<strong>X/Twitter:</strong> ${escapeHtml(verdict)}` +
+    `<strong>Social media:</strong> ${escapeHtml(verdict)}` +
     (detailItems.length ? `<details class="compat-details"><summary>Details</summary>${detailItems.join('')}</details>` : '');
-
-  const fixAvailable = compatibility.canLocalExport && inspection.canClean;
-  button.className = compatibility.ok ? 'btn btn-outline' : 'btn btn-primary';
-  if (fixAvailable) {
-    button.classList.remove('hidden');
-    button.disabled = false;
-    button.textContent = compatibility.ok ? 'Create X-compatible cleaned MP4' : 'Fix and create X-compatible MP4';
-  } else {
-    button.classList.add('hidden');
-    button.disabled = true;
-  }
-  const stripButton = $('stripBtn');
-  if (stripButton && inspection.canClean) {
-    stripButton.className = (fixAvailable && !compatibility.ok) ? 'btn btn-outline' : 'btn btn-primary';
-  }
 }
 
 /* ---- Detection and dispatch ---- */
@@ -511,39 +495,7 @@ async function parseVideoMedia(info) {
     await inspectIsoMediaTracks(info);
     return;
   }
-  await cleanWebmFileParse(info);
-}
-
-async function cleanWebmFileParse(info) {
-  try {
-    const module = await loadLibraryLocal('mediabunny');
-    const input = new module.Input({ formats: module.ALL_FORMATS, source: new module.BlobSource(info.file) });
-    const tags = await input.getMetadataTags();
-    const format = await input.getFormat();
-    addField(info.fields, 'webm', 'Container', format.name, { category: 'technical', risk: 'low' });
-    flattenMediaTags(tags, info.fields, 'webm');
-  } catch (error) {
-    info.notes.push(`WebM inspection warning: ${error.message}`);
-  }
-}
-
-function flattenMediaTags(tags, fields, source) {
-  if (!tags) return;
-  for (const [key, value] of Object.entries(tags)) {
-    if (value === null || value === undefined) continue;
-    if (key === 'images' && Array.isArray(value)) {
-      if (value.length) addField(fields, source, 'Embedded images', `${value.length} image(s)`, { category: 'thumbnail', risk: 'high' });
-      continue;
-    }
-    const text = displayValue(value);
-    if (text) addField(fields, source, key, text);
-  }
-  if (tags.raw) {
-    for (const [key, value] of Object.entries(tags.raw)) {
-      const text = displayValue(value);
-      if (text) addField(fields, `${source}:raw`, key, text);
-    }
-  }
+  await inspectWebmMedia(info);
 }
 
 /* ---- Strip orchestration ---- */
@@ -624,6 +576,7 @@ function mimeForFormat(format, fallback) {
 async function handleStrip() {
   if (!state || !state.inspection || !state.inspection.canClean) return;
   const button = $('stripBtn');
+  const originalLabel = button.textContent;
   button.disabled = true;
   button.innerHTML = '<span class="spinner"></span> Cleaning…';
   setStatus('info', 'Cleaning');
@@ -631,8 +584,28 @@ async function handleStrip() {
   try {
     const original = state.file;
     const inspection = state.inspection;
-    const cleaned = await cleanFileInfo(inspection);
-    const cleanedFile = new File([cleaned.blob], original.name, { type: cleaned.blob.type });
+    let cleaned = null;
+    let fallbackNotice = null;
+
+    if (inspection.category === 'video') {
+      const compatibility = inspection.compatibility;
+      if (compatibility && !compatibility.ok && compatibility.canLocalExport) {
+        try {
+          cleaned = await createSocialCompatibleMp4(original, inspection);
+        } catch (error) {
+          console.warn('Social-compatible conversion failed; falling back to lossless cleaning.', error);
+          fallbackNotice = error.message || 'conversion unavailable';
+        }
+      } else if (compatibility && !compatibility.ok && compatibility.capabilities && compatibility.capabilities.length) {
+        fallbackNotice = compatibility.capabilities.join(' ');
+      }
+    }
+
+    if (!cleaned) cleaned = await cleanFileInfo(inspection);
+
+    const cleanedFile = new File([cleaned.blob],
+      cleaned.compatibility ? cleaned.file.name : original.name,
+      { type: cleaned.blob.type });
     const after = await inspectFile(cleanedFile);
     const diff = mergeFieldMaps(inspection.fields, after.fields);
     const residual = residualSensitiveFields(after.fields);
@@ -648,9 +621,12 @@ async function handleStrip() {
       residual,
       beforeSize,
       afterSize,
+      fallbackNotice,
       inspection
     });
-    setStatus(residual.length ? 'danger' : 'ok', residual.length ? 'Residual metadata' : 'Verified clean');
+    setStatus(residual.length ? 'danger' : 'ok',
+      residual.length ? 'Residual metadata' :
+      (cleaned.compatibility ? 'Verified clean & social-ready' : 'Verified clean'));
   } catch (error) {
     console.error(error);
     $('resultSection').classList.remove('hidden');
@@ -658,47 +634,7 @@ async function handleStrip() {
     setStatus('danger', 'Cleaning failed');
   } finally {
     button.disabled = false;
-    button.textContent = 'Strip metadata safely';
-  }
-}
-
-async function handleXCompatibleExport() {
-  if (!state || !state.inspection || !state.inspection.canClean) return;
-  const button = $('xExportBtn');
-  button.disabled = true;
-  const originalButtonText = button.textContent;
-  button.innerHTML = '<span class="spinner"></span> Creating X-compatible…';
-  setStatus('info', 'Creating X export');
-
-  try {
-    const original = state.file;
-    const inspection = state.inspection;
-    const xExport = await createXCompatibleMp4(original, inspection);
-    const after = await inspectFile(xExport.file);
-    const diff = mergeFieldMaps(inspection.fields, after.fields);
-    const residual = residualSensitiveFields(after.fields);
-
-    state.cleanedFile = xExport.file;
-    renderResult({
-      original,
-      cleaned: xExport,
-      after,
-      diff,
-      residual,
-      beforeSize: original.size,
-      afterSize: xExport.bytes.length,
-      inspection
-    });
-    renderCompatibility(after);
-    setStatus(residual.length ? 'danger' : 'ok', residual.length ? 'Residual metadata' : 'Verified clean and X-compatible');
-  } catch (error) {
-    console.error(error);
-    $('resultSection').classList.remove('hidden');
-    $('resultNotice').innerHTML = `<div class="notice danger">${escapeHtml(error.message || 'X-compatible export failed. The original file was not uploaded.')}</div>`;
-    setStatus('danger', 'X export failed');
-  } finally {
-    button.disabled = false;
-    button.textContent = originalButtonText;
+    button.textContent = originalLabel;
   }
 }
 
@@ -762,21 +698,26 @@ function renderResult(result) {
     ? `<div class="notice danger"><strong>Verification blocked:</strong> ${residual.length} sensitive metadata field(s) were still found after cleaning.${residual.slice(0, 8).map(f => `<div>${escapeHtml(f.label)}: ${escapeHtml(f.value)}</div>`).join('')}</div>`
     : '<div class="notice ok"><strong>Verified locally:</strong> the cleaned file was read again and no unexpected sensitive metadata was found.</div>';
 
-  const addedWarning = diff.added.length
-    ? `<div class="notice">The cleaned file contains ${diff.added.length} newly detected metadata field(s).</div>`
+  const riskyAdded = diff.added.filter(field => field.risk === 'high' || field.risk === 'medium');
+  const addedWarning = riskyAdded.length
+    ? `<div class="notice">The cleaned file contains ${riskyAdded.length} newly detected sensitive field(s).</div>`
     : '';
 
   const unchangedNotice = !diff.removed.length && !diff.changed.length && !diff.added.length
     ? '<div class="notice">No metadata fields changed. The cleaned copy preserves the original bytes for this format.</div>'
     : '';
 
-  const xNotice = result.cleaned.compatibility && !result.cleaned.compatibility.ok
-    ? `<div class="notice danger"><strong>X upload check failed:</strong> ${escapeHtml(result.cleaned.compatibility.issues.join(' '))}</div>`
-    : result.cleaned.compatibility
-      ? '<div class="notice ok"><strong>X upload check:</strong> the cleaned MP4 uses H.264 video and AAC-LC audio.</div>'
-      : '';
+  const social = (result.after && result.after.compatibility) || result.cleaned.compatibility;
+  const socialNotice = social
+    ? (social.ok
+      ? `<div class="notice ok"><strong>Social-ready:</strong> verified compatible with ${escapeHtml(social.platforms.join(', '))}.</div>`
+      : `<div class="notice danger"><strong>Social compatibility check failed:</strong> ${escapeHtml(social.issues.join(' '))}</div>`)
+    : '';
+  const fallbackText = result.fallbackNotice
+    ? `<div class="notice"><strong>Social-compatible conversion was not possible:</strong> ${escapeHtml(result.fallbackNotice)} The lossless cleaned copy was returned instead.</div>`
+    : '';
 
-  $('resultNotice').innerHTML = residualText + xNotice + addedWarning + unchangedNotice + actions;
+  $('resultNotice').innerHTML = residualText + socialNotice + fallbackText + addedWarning + unchangedNotice + actions;
   renderCompatibility(result.after);
 
   $('downloadBtn').disabled = residual.length > 0;

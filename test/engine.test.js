@@ -11,7 +11,8 @@ import {
   stripWavMetadata, oggCrc32
 } from '../src/formats/audio.js';
 import { stripPngSafe } from '../src/formats/image-clean.js';
-import { xTargetVideoSize } from '../src/formats/iso.js';
+import { socialTargetVideoSize } from '../src/formats/iso.js';
+import { assessSocialCompatibility } from '../src/formats/media.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -207,10 +208,79 @@ test('oggCrc32 matches the Ogg CRC-32 reference values', () => {
   assert.equal(oggCrc32(Buffer.from('OggS', 'latin1')), 0x5fb0a94f);
 });
 
-test('xTargetVideoSize scales oversized video and leaves in-bounds video alone', () => {
-  assert.deepEqual(plain(xTargetVideoSize(1920, 1080)), { width: 1280, height: 720, fit: 'contain' });
-  assert.equal(xTargetVideoSize(640, 480), null);
-  assert.deepEqual(plain(xTargetVideoSize(16, 16)), { width: 32, height: 32, fit: 'contain' });
+test('socialTargetVideoSize keeps the 1080p baseline and scales oversized video', () => {
+  assert.equal(socialTargetVideoSize(1920, 1080), null);
+  assert.equal(socialTargetVideoSize(1080, 1920), null);
+  assert.equal(socialTargetVideoSize(640, 480), null);
+  assert.deepEqual(plain(socialTargetVideoSize(2560, 1440)), { width: 1920, height: 1080, fit: 'contain' });
+  assert.deepEqual(plain(socialTargetVideoSize(16, 16)), { width: 32, height: 32, fit: 'contain' });
+});
+
+const stubEncoderModule = {
+  canEncodeVideo: async () => true,
+  canEncodeAudio: async () => true,
+  Quality: class {}
+};
+
+function compliantMedia() {
+  return {
+    duration: 7,
+    video: {
+      codec: 'avc', codecParameter: 'avc1.640028', canDecode: true,
+      width: 1920, height: 1080, pixelAspectRatio: { num: 1, den: 1 },
+      frameRate: 30, bitrate: 6000000
+    },
+    audio: {
+      codec: 'aac', codecParameter: 'mp4a.40.2', canDecode: true,
+      channels: 2, sampleRate: 48000, bitrate: 128000
+    }
+  };
+}
+
+test('assessSocialCompatibility passes a baseline MP4 for every platform', async () => {
+  const result = await assessSocialCompatibility(stubEncoderModule, { canClean: true }, compliantMedia());
+  assert.equal(result.ok, true);
+  assert.equal(result.canLocalExport, true);
+  assert.deepEqual(result.platforms, ['X', 'YouTube', 'Instagram', 'TikTok', 'Facebook', 'WhatsApp']);
+  assert.deepEqual(result.capabilities, []);
+});
+
+test('assessSocialCompatibility flags codec, dimensions, audio and duration problems', async () => {
+  const result = await assessSocialCompatibility(stubEncoderModule, { canClean: true }, {
+    duration: 0.2,
+    video: {
+      codec: 'vp9', codecParameter: null, canDecode: true,
+      width: 2560, height: 1440, pixelAspectRatio: { num: 1, den: 1 },
+      frameRate: 90, bitrate: 1000000
+    },
+    audio: {
+      codec: 'opus', codecParameter: null, canDecode: true,
+      channels: 6, sampleRate: 48000, bitrate: 100000
+    }
+  });
+  assert.equal(result.ok, false);
+  const all = result.issues.join(' ');
+  assert.match(all, /H\.264/);
+  assert.match(all, /60 fps/);
+  assert.match(all, /2560×1440/);
+  assert.match(all, /0\.5 seconds/);
+  assert.match(all, /AAC-LC/);
+  assert.match(all, /channels/);
+});
+
+test('assessSocialCompatibility reports local limits separately from compliance', async () => {
+  const noEncodeModule = {
+    canEncodeVideo: async () => false,
+    canEncodeAudio: async () => false,
+    Quality: class {}
+  };
+  const media = compliantMedia();
+  media.video.codec = 'vp9';
+  const result = await assessSocialCompatibility(noEncodeModule, { canClean: true }, media);
+  assert.equal(result.ok, false);
+  assert.equal(result.issues.some(issue => issue.includes('H.264/AVC')), true);
+  assert.equal(result.capabilities.length >= 1, true);
+  assert.equal(result.canLocalExport, false);
 });
 
 test('every static import in src/index.js resolves to a real export', async () => {
