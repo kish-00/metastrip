@@ -203,7 +203,31 @@ async function findIsoC2paBoxes(file) {
   return boxes;
 }
 
-async function parseIsoMedia(info, { isVideo }) {
+function parseIsoMvhd(bytes, view, atom, fields) {
+  const p = atom.offset + atom.headerSize;
+  if (atom.size < 20) return;
+  const version = bytes[p];
+  const e = 2082844800;
+  if (version === 0 && atom.size >= 20) {
+    const ct = view.getUint32(p + 4, false);
+    const mt = view.getUint32(p + 8, false);
+    const scale = view.getUint32(p + 12, false);
+    const duration = view.getUint32(p + 16, false);
+    addFieldIso(fields, 'iso', 'Creation time', ct ? new Date((ct - e) * 1000) : null);
+    addFieldIso(fields, 'iso', 'Modification time', mt ? new Date((mt - e) * 1000) : null);
+    addFieldIso(fields, 'iso', 'Duration seconds', scale ? duration / scale : null, { category: 'technical', risk: 'low' });
+  } else if (version === 1 && atom.size >= 32) {
+    const ct = view.getUint32(p + 4, false) * 4294967296 + view.getUint32(p + 8, false);
+    const mt = view.getUint32(p + 12, false) * 4294967296 + view.getUint32(p + 16, false);
+    const scale = view.getUint32(p + 20, false);
+    const duration = view.getUint32(p + 24, false) * 4294967296 + view.getUint32(p + 28, false);
+    addFieldIso(fields, 'iso', 'Creation time', ct ? new Date((ct - e) * 1000) : null);
+    addFieldIso(fields, 'iso', 'Modification time', mt ? new Date((mt - e) * 1000) : null);
+    addFieldIso(fields, 'iso', 'Duration seconds', scale ? duration / scale : null, { category: 'technical', risk: 'low' });
+  }
+}
+
+export async function parseIsoMedia(info, { isVideo }) {
   const iso = await getIsoMoov(info.file);
   if (!iso.ftyp && !iso.moov) {
     info.notes.push('No ISO BMFF metadata box was found.');

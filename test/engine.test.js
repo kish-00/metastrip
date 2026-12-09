@@ -212,3 +212,25 @@ test('xTargetVideoSize scales oversized video and leaves in-bounds video alone',
   assert.equal(xTargetVideoSize(640, 480), null);
   assert.deepEqual(plain(xTargetVideoSize(16, 16)), { width: 32, height: 32, fit: 'contain' });
 });
+
+test('every static import in src/index.js resolves to a real export', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { pathToFileURL, fileURLToPath } = await import('node:url');
+  const srcDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
+  const source = fs.readFileSync(path.join(srcDir, 'index.js'), 'utf8');
+  const importPattern = /import\s*\{([^}]+)\}\s*from\s*'([^']+)'/g;
+  const checks = [];
+  let match;
+  while ((match = importPattern.exec(source)) !== null) {
+    const names = match[1].split(',').map(item => item.trim()).filter(Boolean);
+    checks.push({ names, href: pathToFileURL(path.resolve(srcDir, match[2])).href });
+  }
+  assert.ok(checks.length >= 5, 'expected the static import block of src/index.js');
+  for (const { names, href } of checks) {
+    const mod = await import(href);
+    for (const name of names) {
+      assert.ok(name in mod, `${name} is not exported by ${href.split('/').pop()}`);
+    }
+  }
+});
