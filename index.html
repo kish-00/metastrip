@@ -31,10 +31,52 @@
     max-width: 960px;
     margin: 0 auto;
     padding: 24px;
+    padding-bottom: 120px;
     min-height: 100vh;
   }
 
-  header { margin-bottom: 28px; }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 0;
+    z-index: 100;
+    background: var(--accent);
+    color: #03121c;
+    padding: 10px 16px;
+    border-radius: 0 0 10px 0;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .skip-link:focus { left: 0; }
+
+  header { margin-bottom: 24px; }
+
+  .header-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
 
   h1 {
     font-size: 1.85rem;
@@ -43,15 +85,86 @@
     margin-bottom: 8px;
   }
 
-  h1 a {
-    color: inherit;
-    text-decoration: none;
-    cursor: pointer;
-  }
-
   h1 .accent { color: var(--accent); }
 
   p.tagline { color: var(--muted); font-size: 1rem; max-width: 70ch; }
+
+  kbd {
+    background: rgba(148,163,184,0.14);
+    border: 1px solid var(--border);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.76rem;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    color: var(--fg);
+  }
+
+  /* ==== Step mini-nav ==== */
+
+  .step-nav {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: flex;
+    gap: 4px;
+    background: rgba(2, 6, 23, 0.94);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 4px;
+    margin-top: 16px;
+  }
+
+  .step {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 32px;
+    padding: 5px 6px;
+    border-radius: 7px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.15s, color 0.15s;
+    white-space: nowrap;
+  }
+
+  .step:hover { color: var(--fg); background: rgba(148,163,184,0.08); }
+
+  .step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 1px solid currentcolor;
+    font-size: 0.66rem;
+    flex-shrink: 0;
+  }
+
+  .step[aria-current="step"] {
+    background: rgba(56,189,248,0.14);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .step.is-done { color: var(--ok); }
+
+  @media (max-width: 560px) {
+    .step span:not(.step-num) { display: none; }
+    .step[aria-current="step"] span:not(.step-num) { display: inline; }
+  }
+
+  /* ==== Cards and drop zone ==== */
 
   .card {
     background: var(--card);
@@ -68,7 +181,7 @@
     padding: 36px 20px;
     text-align: center;
     cursor: pointer;
-    transition: all 0.2s;
+    transition: border-color 0.2s, background 0.2s;
     background: #020617;
     margin-bottom: 18px;
   }
@@ -80,33 +193,63 @@
 
   .drop-zone p { color: var(--muted); font-size: 1rem; margin-bottom: 6px; }
   .drop-zone .hint { font-size: 0.85rem; color: var(--muted); }
+  .drop-zone .browse-text {
+    color: var(--accent);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .drop-zone .drop-compact { display: none; color: var(--muted); font-size: 0.9rem; }
+
+  .drop-zone.compact {
+    padding: 12px 16px;
+    margin-bottom: 14px;
+  }
+
+  .drop-zone.compact .drop-title,
+  .drop-zone.compact .hint { display: none; }
+  .drop-zone.compact .drop-compact { display: block; margin: 0; }
 
   input[type="file"] { display: none; }
+
+  /* ==== Buttons ==== */
 
   .btn {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 8px;
+    min-height: 44px;
     padding: 10px 18px;
     border-radius: 8px;
     font-size: 0.95rem;
     font-weight: 600;
     cursor: pointer;
     border: none;
-    transition: filter 0.2s, transform 0.1s;
+    transition: filter 0.2s, transform 0.1s, background 0.15s, color 0.15s, border-color 0.15s;
     font-family: inherit;
   }
 
   .btn:active { transform: scale(0.98); }
   .btn:disabled { opacity: 0.5; cursor: not-allowed; }
   .btn-primary { background: var(--accent); color: #03121c; }
-  .btn-primary:hover { filter: brightness(1.1); }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.1); }
   .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--fg); }
-  .btn-outline:hover { border-color: var(--accent); }
+  .btn-outline:hover:not(:disabled) { border-color: var(--accent); }
   .btn-ghost { background: transparent; color: var(--muted); }
-  .btn-ghost:hover { color: var(--accent); }
+  .btn-ghost:hover:not(:disabled) { color: var(--accent); }
   .btn-danger { background: var(--danger); color: #fff; }
   .btn-danger:hover { filter: brightness(1.1); }
+  .btn-sm { min-height: 32px; padding: 5px 12px; font-size: 0.8rem; }
+
+  @keyframes pulse-glow {
+    0% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.5); }
+    100% { box-shadow: 0 0 0 16px rgba(56, 189, 248, 0); }
+  }
+
+  .btn.pulse { animation: pulse-glow 1.1s ease-out 2; }
+
+  /* ==== File summary and status ==== */
 
   .file-summary {
     display: flex;
@@ -123,6 +266,7 @@
 
   .file-summary strong { font-size: 0.95rem; }
   .file-summary .meta { color: var(--muted); font-size: 0.85rem; }
+  #fileSummary:focus, #resultSection:focus, #metaSection:focus { outline: none; }
 
   .status-pill {
     display: inline-flex;
@@ -135,12 +279,15 @@
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--muted);
+    white-space: nowrap;
   }
 
   .status-pill.ok { border-color: var(--ok); color: var(--ok); }
   .status-pill.warn { border-color: var(--warn); color: var(--warn); }
   .status-pill.danger { border-color: var(--danger); color: var(--danger); }
   .status-pill.info { border-color: var(--accent); color: var(--accent); }
+
+  /* ==== Previews ==== */
 
   .preview-grid {
     display: grid;
@@ -187,6 +334,44 @@
     color: var(--muted);
   }
 
+  /* ==== Metadata tables ==== */
+
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+
+  .section-title { font-size: 1.05rem; }
+
+  .meta-filter {
+    background: #020617;
+    border: 1px solid var(--border);
+    color: var(--fg);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 0.85rem;
+    min-width: 210px;
+    font-family: inherit;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+
+  .meta-filter::placeholder { color: var(--muted); }
+  .meta-filter:focus {
+    border-color: var(--accent);
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.22);
+  }
+
+  .filter-count {
+    color: var(--muted);
+    font-size: 0.78rem;
+    margin-bottom: 6px;
+  }
+
   table.meta {
     width: 100%;
     border-collapse: collapse;
@@ -214,6 +399,75 @@
   table.meta tr.removed td { background: rgba(239, 68, 68, 0.07); }
   table.meta tr.kept td { background: rgba(34, 197, 94, 0.07); }
   table.meta tr.added td { background: rgba(245, 158, 11, 0.08); }
+
+  tr.group-row td {
+    color: var(--muted);
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding-top: 16px;
+    background: rgba(148, 163, 184, 0.05);
+  }
+
+  .table-wrap {
+    max-height: 440px;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-top: 10px;
+    background: rgba(2, 6, 23, 0.4);
+  }
+
+  .table-wrap table.meta { margin-top: 0; }
+
+  .table-wrap thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--card);
+    box-shadow: 0 1px 0 var(--border);
+  }
+
+  .value-cell { word-break: break-word; }
+  .value-text { white-space: pre-wrap; }
+
+  .value-link {
+    color: var(--accent);
+    word-break: break-all;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .value-link:hover { color: #7dd3fc; }
+
+  .copy-btn {
+    opacity: 0;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    border-radius: 6px;
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    vertical-align: middle;
+    margin-left: 8px;
+    transition: opacity 0.15s, color 0.15s, border-color 0.15s;
+    padding: 0;
+  }
+
+  tr:hover .copy-btn,
+  .copy-btn:focus-visible,
+  .copy-btn:focus { opacity: 1; }
+
+  .copy-btn:hover { color: var(--accent); border-color: var(--accent); }
+
+  @media (hover: none) {
+    .copy-btn { opacity: 1; }
+  }
 
   .outcome {
     font-size: 0.72rem;
@@ -264,6 +518,7 @@
     color: var(--muted);
     font-size: 0.82rem;
     user-select: none;
+    border-radius: 6px;
   }
 
   details.tech-details > summary:hover,
@@ -276,12 +531,56 @@
 
   .empty-state { color: var(--muted); font-size: 0.85rem; font-style: italic; }
 
-  .action-bar {
+  .empty-state .spinner {
+    border-color: rgba(148, 163, 184, 0.3);
+    border-top-color: var(--accent);
+    margin-right: 4px;
+    vertical-align: -2px;
+  }
+
+  /* ==== Report chips ==== */
+
+  .chips {
     display: flex;
-    gap: 12px;
-    margin-top: 18px;
+    gap: 8px;
     flex-wrap: wrap;
   }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: color 0.15s, border-color 0.15s, background 0.15s;
+  }
+
+  .chip:hover { color: var(--fg); border-color: var(--accent); }
+
+  .chip.is-active {
+    background: rgba(56,189,248,0.14);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .chip-count {
+    background: rgba(148,163,184,0.16);
+    border-radius: 999px;
+    padding: 0 7px;
+    font-size: 0.7rem;
+    min-width: 18px;
+    text-align: center;
+  }
+
+  /* ==== Notices and stats ==== */
 
   .report-grid {
     display: grid;
@@ -350,23 +649,208 @@
     border-radius: 4px;
     font-size: 0.85em;
   }
+
+  /* ==== Sticky action bar ==== */
+
+  .sticky-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    background: rgba(2, 6, 23, 0.92);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-top: 1px solid var(--border);
+    padding: 10px 20px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .sticky-inner {
+    max-width: 960px;
+    margin: 0 auto;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .sticky-context {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .sticky-context strong {
+    font-size: 0.9rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bar-meta {
+    color: var(--muted);
+    font-size: 0.8rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .sticky-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  @media (max-width: 640px) {
+    body { padding-bottom: 190px; }
+    .sticky-inner { flex-direction: column; align-items: stretch; gap: 8px; }
+    .sticky-actions .btn { flex: 1 1 40%; }
+    .bar-meta { display: none; }
+    .toast-wrap { bottom: 200px; right: 12px; left: 12px; }
+  }
+
+  /* ==== Toasts ==== */
+
+  .toast-wrap {
+    position: fixed;
+    bottom: calc(104px + env(safe-area-inset-bottom, 0px));
+    right: 16px;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-end;
+    pointer-events: none;
+  }
+
+  .toast {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    color: var(--fg);
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.4);
+    animation: toast-in 0.18s ease;
+    max-width: 320px;
+  }
+
+  .toast.ok { border-left-color: var(--ok); }
+  .toast.danger { border-left-color: var(--danger); }
+
+  .toast.hide {
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 0.22s, transform 0.22s;
+  }
+
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateY(6px); }
+  }
+
+  /* ==== Shortcuts dialog ==== */
+
+  dialog.shortcuts-dialog {
+    margin: auto;
+    background: var(--card);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 22px;
+    max-width: 380px;
+    width: calc(100% - 40px);
+    box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+  }
+
+  dialog.shortcuts-dialog::backdrop {
+    background: rgba(2, 6, 23, 0.72);
+  }
+
+  .shortcut-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0 16px;
+    font-size: 0.88rem;
+  }
+
+  .shortcut-table td {
+    padding: 7px 4px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .shortcut-table tr:last-child td { border-bottom: none; }
+  .shortcut-table td:first-child { width: 70px; }
+
+  .dialog-actions { display: flex; justify-content: flex-end; }
+
+  /* ==== Page-wide drop overlay ==== */
+
+  .drop-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(2, 6, 23, 0.85);
+    border: 3px dashed var(--accent);
+    pointer-events: none;
+  }
+
+  .drop-overlay-inner {
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: var(--accent);
+    border: 2px solid var(--accent);
+    padding: 18px 34px;
+    border-radius: 14px;
+    background: rgba(56, 189, 248, 0.08);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 </style>
 </head>
 <body>
 
+<a class="skip-link" href="#main">Skip to main content</a>
+
 <header>
-  <h1><a href="" title="Refresh page">MetaStrip <span class="accent">●</span></a></h1>
+  <div class="header-row">
+    <h1 id="appTitle">MetaStrip <span class="accent">●</span></h1>
+    <button type="button" class="btn btn-ghost btn-sm" id="shortcutsHelpBtn" aria-haspopup="dialog">Shortcuts <kbd>?</kbd></button>
+  </div>
   <p class="tagline">Inspect and safely remove hidden metadata from images, audio, video, documents and archives. Everything runs in your browser; your files are not uploaded.</p>
+  <nav class="step-nav" id="stepNav" aria-label="Workflow steps">
+    <button type="button" class="step" data-step="select" aria-current="step"><span class="step-num">1</span><span>Select</span></button>
+    <button type="button" class="step" data-step="review"><span class="step-num">2</span><span>Review</span></button>
+    <button type="button" class="step" data-step="clean"><span class="step-num">3</span><span>Clean</span></button>
+    <button type="button" class="step" data-step="download"><span class="step-num">4</span><span>Download</span></button>
+  </nav>
 </header>
 
+<main id="main" tabindex="-1">
+
 <div class="card">
-  <div class="drop-zone" id="dropZone">
-    <p>Drag & drop a media file here</p>
-    <p class="hint">or <strong>browse</strong> — images, audio, video, PDF, Office, OpenDocument, ZIP</p>
+  <div class="drop-zone" id="dropZone" role="button" tabindex="0" aria-label="Choose a media file to inspect">
+    <p class="drop-title">Drag &amp; drop a media file anywhere on this page</p>
+    <p class="hint" id="dropHint">or <span class="browse-text">browse files</span> — images, audio, video, PDF, Office, OpenDocument, ZIP</p>
+    <p class="drop-compact"><strong>Replace file</strong> — drop another or click to browse</p>
     <input type="file" id="fileInput" accept="image/*,audio/*,video/*,application/pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.zip,.svg,.bmp,.tif,.tiff,.mp3,.wav,.flac,.ogg,.opus,.m4a,.mp4,.mov,.m4v,.webm,.mkv">
   </div>
 
-  <div id="fileSummary" class="file-summary hidden">
+  <div id="fileSummary" class="file-summary hidden" tabindex="-1">
     <div>
       <strong id="fileName">—</strong>
       <div class="meta" id="fileMeta">—</div>
@@ -386,33 +870,38 @@
   </div>
 
   <div id="metaSection">
-    <h3 style="margin-bottom: 8px; font-size: 1.05rem;">Metadata found in this file</h3>
+    <div class="section-head">
+      <h3 class="section-title" id="metaHeading">Metadata found in this file</h3>
+      <input type="search" id="metaFilter" class="meta-filter hidden" placeholder="Filter fields…" aria-label="Filter metadata fields by name or value">
+    </div>
+    <p id="filterCount" class="filter-count hidden"></p>
     <p id="privacySummary" class="privacy-summary hidden"></p>
-    <table class="meta hidden" id="sensitiveTable">
-      <thead>
-        <tr><th>Field</th><th>Value</th></tr>
-      </thead>
-      <tbody id="metaBody"></tbody>
-    </table>
+    <div class="table-wrap hidden" id="sensitiveWrap">
+      <table class="meta" id="sensitiveTable">
+        <thead>
+          <tr><th scope="col">Field</th><th scope="col">Value</th></tr>
+        </thead>
+        <tbody id="metaBody"></tbody>
+      </table>
+    </div>
+    <p id="filterEmpty" class="empty-state hidden">No fields match this filter.</p>
     <details id="technicalDetails" class="tech-details hidden">
       <summary>Technical details (<span id="techCount">0</span>)</summary>
-      <table class="meta">
-        <tbody id="techBody"></tbody>
-      </table>
+      <div class="table-wrap">
+        <table class="meta">
+          <tbody id="techBody"></tbody>
+        </table>
+      </div>
     </details>
     <p id="metaEmpty" class="empty-state hidden">No readable metadata detected.</p>
+    <p id="metaInspecting" class="empty-state hidden"><span class="spinner"></span>Inspecting file…</p>
   </div>
 
   <div id="compatibilitySection" class="hidden">
     <div id="compatibilityNotice"></div>
   </div>
 
-  <div id="actionBar" class="action-bar hidden">
-    <button class="btn btn-primary" id="stripBtn">Strip metadata safely</button>
-    <button class="btn btn-ghost" id="resetBtn">Choose another file</button>
-  </div>
-
-  <div id="resultSection" class="hidden">
+  <div id="resultSection" class="hidden" tabindex="-1">
     <div id="resultNotice"></div>
 
     <div class="report-grid">
@@ -422,30 +911,71 @@
       <div class="report-stat"><span>Size</span><strong id="statSize">—</strong></div>
     </div>
 
-    <h3 style="margin-bottom: 8px; font-size: 1.05rem;">What was stripped and what was kept</h3>
-    <table class="meta">
-      <thead>
-        <tr><th>Outcome</th><th>Field</th><th>Value</th></tr>
-      </thead>
-      <tbody id="reportBody"></tbody>
-    </table>
-    <details id="keptDetails" class="tech-details hidden">
-      <summary>Unchanged technical details (<span id="keptCount">0</span>)</summary>
-      <table class="meta">
-        <tbody id="keptBody"></tbody>
-      </table>
-    </details>
-    <p id="reportEmpty" class="empty-state hidden">No metadata fields changed.</p>
-
-    <div class="action-bar">
-      <button class="btn btn-primary" id="downloadBtn">Download cleaned file</button>
+    <div class="section-head">
+      <h3 class="section-title" id="reportHeading">What was stripped and what was kept</h3>
+      <div class="chips hidden" id="reportChips" role="group" aria-label="Filter report rows by outcome">
+        <button type="button" class="chip is-active" data-outcome="all" aria-pressed="true">All changes</button>
+        <button type="button" class="chip" data-outcome="removed" aria-pressed="false">Removed <span class="chip-count">0</span></button>
+        <button type="button" class="chip" data-outcome="changed" aria-pressed="false">Changed <span class="chip-count">0</span></button>
+        <button type="button" class="chip" data-outcome="added" aria-pressed="false">Added <span class="chip-count">0</span></button>
+        <button type="button" class="chip" data-outcome="kept" aria-pressed="false">Kept <span class="chip-count">0</span></button>
+      </div>
     </div>
+    <div class="table-wrap">
+      <table class="meta" id="reportTable">
+        <thead>
+          <tr><th scope="col">Outcome</th><th scope="col">Field</th><th scope="col">Value</th></tr>
+        </thead>
+        <tbody id="reportBody"></tbody>
+      </table>
+    </div>
+    <p id="reportEmpty" class="empty-state hidden">No metadata fields changed.</p>
   </div>
 </div>
 
 <div class="disclaimer">
   <strong>How it works:</strong> MetaStrip inspects file containers locally and removes metadata while preserving readable media content whenever a safe method is available. Images and audio often keep structural data and color/orientation information so the file still works. Unsupported, encrypted, or signed formats are reported instead of silently producing a broken copy. Library code is fetched from pinned CDN versions, but your file bytes never leave this browser tab.
 </div>
+
+</main>
+
+<div class="sticky-bar hidden" id="actionBar">
+  <div class="sticky-inner">
+    <div class="sticky-context">
+      <strong id="barFileName">—</strong>
+      <span id="barFileMeta" class="bar-meta"></span>
+    </div>
+    <div class="sticky-actions">
+      <button class="btn btn-primary" id="stripBtn" type="button">Strip metadata safely</button>
+      <button class="btn btn-primary hidden" id="downloadBtn" type="button">Download cleaned file</button>
+      <button class="btn btn-ghost" id="resetBtn" type="button">New file</button>
+    </div>
+  </div>
+</div>
+
+<div id="toastWrap" class="toast-wrap" role="status" aria-live="polite"></div>
+<div id="liveRegion" class="sr-only" aria-live="polite"></div>
+
+<div id="dropOverlay" class="drop-overlay hidden" aria-hidden="true">
+  <div class="drop-overlay-inner">Drop to inspect</div>
+</div>
+
+<dialog id="shortcutsDialog" class="shortcuts-dialog" aria-labelledby="shortcutsTitle">
+  <h3 class="section-title" id="shortcutsTitle">Keyboard shortcuts</h3>
+  <table class="shortcut-table">
+    <tbody>
+      <tr><td><kbd>O</kbd></td><td>Open a file</td></tr>
+      <tr><td><kbd>S</kbd></td><td>Strip metadata</td></tr>
+      <tr><td><kbd>D</kbd></td><td>Download cleaned file</td></tr>
+      <tr><td><kbd>N</kbd></td><td>Start over with a new file</td></tr>
+      <tr><td><kbd>?</kbd></td><td>Show this help</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Close dialogs</td></tr>
+    </tbody>
+  </table>
+  <div class="dialog-actions">
+    <button type="button" class="btn btn-outline btn-sm" id="shortcutsCloseBtn">Close</button>
+  </div>
+</dialog>
 
 <script type="module" src="src/index.js"></script>
 </body>

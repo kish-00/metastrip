@@ -102,9 +102,18 @@ Open the live demo linked at the top of this page.
 
 ### Run locally
 
-Open `index.html` in any modern browser. That's it — no build, no install, no server needed.
+The app is plain ES modules, so it needs to be served over HTTP (opening `index.html` directly via `file://` is blocked by browsers):
 
-> Note: the parser libraries are loaded from a CDN, so an internet connection is required on first load unless the libraries are vendored locally.
+```bash
+python3 -m http.server 8000
+# then open http://localhost:8000/
+```
+
+No build, no install, no backend. The parser libraries are loaded from a CDN, so an internet connection is required on first load unless the libraries are vendored locally.
+
+### Keyboard shortcuts
+
+`O` open a file · `S` strip · `D` download · `N` new file · `?` shortcut help. Files can also be dropped anywhere on the page, and every metadata value has a one-click copy button.
 
 ### Run the tests
 
@@ -135,7 +144,7 @@ Compatibility is checked locally using the detected codec, dimensions, frame rat
 
 ## Tech stack
 
-- **Vanilla HTML/CSS/JS** — one file, no build step, no framework
+- **Vanilla HTML/CSS/JS** — no build step, no framework
 - [ExifReader](https://github.com/mattiasw/ExifReader) — image EXIF/metadata parsing
 - [JSZip](https://stuk.github.io/jszip/) — ZIP, OOXML and OpenDocument package handling
 - [pdf-lib](https://pdf-lib.js.org/) — PDF metadata inspection and rewriting
@@ -149,7 +158,7 @@ Pinned CDN versions: `exifreader@4.54.0`, `jszip@3.10.2`, `pdf-lib@1.17.1`, `med
 
 | Path | Description |
 | --- | --- |
-| `index.html` | The complete app — HTML, CSS and JS in a single file |
+| `index.html` | App shell — markup and styles; behavior lives in `src/` |
 | `LICENSE` | MIT license |
 | `SKILL.md` | Packaged skill definition (usage guide, full field matrix, pitfalls) |
 | `test/` | Node test suite for the byte-level engine |

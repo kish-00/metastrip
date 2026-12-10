@@ -77,20 +77,20 @@ Don't use for: editing individual metadata values, batch processing folders, gen
 
 ## How to Run
 
-Open `index.html` in a modern browser, or visit the hosted copy at https://kish-00.github.io/metastrip/
+Visit the hosted copy at https://kish-00.github.io/metastrip/, or serve the repo locally (`python3 -m http.server 8000`, then open http://localhost:8000/ — ES modules are blocked on `file://`).
 
-1. Drag & drop one file (or use the file picker)
-2. Review the metadata table; GPS coordinates include an OpenStreetMap link
-3. Click **Strip metadata safely**
-4. Read the report: **Removed**, **Kept**, **Changed**, **Added**, and any residual/blocked warnings
-5. Only after reviewing the report, click **Download cleaned file**
+1. Drag & drop one file anywhere on the page (or use the file picker)
+2. Review the metadata table; GPS coordinates include an OpenStreetMap link; every value has a one-click copy button
+3. Click **Strip metadata safely** (keyboard: `S`; other shortcuts via `?`)
+4. Read the report: filter chips for **Removed**, **Kept**, **Changed**, **Added**, and any residual/blocked warnings
+5. Only after reviewing the report, click **Download cleaned file** — the primary action stays pinned to the bottom of the viewport the whole time
 6. Stripping a video also makes it social-compatible when needed: compliant sources stay lossless, non-compliant ones are transcoded to an H.264/AAC-LC MP4 and verified in the report.
 
 Cleaning never auto-downloads.
 
 ## Quick Reference
 
-- `index.html` — complete app (HTML/CSS/JS in one file)
+- `index.html` — app shell (markup/styles); behavior lives in `src/*.js` ES modules
 - CDN ES modules: `exifreader@4.54.0`, `jszip@3.10.2`, `pdf-lib@1.17.1`, `mediabunny@1.65.2`; optional AAC encoder: `@mediabunny/aac-encoder@1.66.0`
 - Format detection is by magic bytes, not file extension or MIME type
 - Cleaned output is re-inspected and diffed before it can be downloaded

@@ -74,33 +74,220 @@ function revokeUrl(url) {
 
 let state = null;
 
+/* ==== UI helpers: motion, announcements, toasts ==== */
+
+const OUTCOME_LABEL = { removed: 'Removed', changed: 'Changed', added: 'Added', kept: 'Kept' };
+const STEPS = ['select', 'review', 'clean', 'download'];
+let currentStep = 'select';
+let announceTimer = null;
+
+const prefersReducedMotion = () =>
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const scrollMode = () => (prefersReducedMotion() ? 'auto' : 'smooth');
+
+function announce(text) {
+  const region = $('liveRegion');
+  if (!region) return;
+  clearTimeout(announceTimer);
+  region.textContent = '';
+  announceTimer = setTimeout(() => { region.textContent = text; }, 60);
+}
+
+function showToast(message, kind = 'info') {
+  const wrap = $('toastWrap');
+  if (!wrap) return;
+  const toast = document.createElement('div');
+  toast.className = `toast ${kind}`;
+  toast.textContent = message;
+  wrap.appendChild(toast);
+  setTimeout(() => {
+    toast.classList.add('hide');
+    setTimeout(() => toast.remove(), 260);
+  }, 2400);
+}
+
+function flashElement(el) {
+  if (!el || prefersReducedMotion()) return;
+  el.classList.remove('pulse');
+  // Force a reflow so the animation restarts on repeat flashes.
+  void el.offsetWidth;
+  el.classList.add('pulse');
+  setTimeout(() => el.classList.remove('pulse'), 2300);
+}
+
+const COPY_ICON =
+  '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+
+function valueCellHtml(value) {
+  const text = String(value ?? '');
+  const copy = `<button type="button" class="copy-btn" data-copy="${escapeHtml(text)}" title="Copy value" aria-label="Copy value">${COPY_ICON}</button>`;
+  if (/^https?:\/\/\S+$/i.test(text)) {
+    return `<a class="value-link" href="${escapeHtml(text)}" target="_blank" rel="noopener noreferrer">${escapeHtml(text)}</a>${copy}`;
+  }
+  return `<span class="value-text">${escapeHtml(text)}</span>${copy}`;
+}
+
+/* ==== Step mini-nav ==== */
+
+function renderStepNav() {
+  const idx = STEPS.indexOf(currentStep);
+  document.querySelectorAll('#stepNav .step').forEach(btn => {
+    const i = STEPS.indexOf(btn.dataset.step);
+    btn.classList.toggle('is-done', i < idx);
+    if (i === idx) btn.setAttribute('aria-current', 'step');
+    else btn.removeAttribute('aria-current');
+  });
+}
+
+function setStep(name) {
+  if (!STEPS.includes(name)) return;
+  currentStep = name;
+  renderStepNav();
+}
+
+function focusStep(name) {
+  const behavior = scrollMode();
+  if (name === 'select') {
+    window.scrollTo({ top: 0, behavior });
+    const zone = $('dropZone');
+    if (zone) zone.focus({ preventScroll: true });
+    return;
+  }
+  if (name === 'review') {
+    const section = $('metaSection');
+    if (section && !section.classList.contains('hidden')) {
+      section.scrollIntoView({ behavior, block: 'start' });
+    } else {
+      window.scrollTo({ top: 0, behavior });
+    }
+    return;
+  }
+  if (name === 'clean') {
+    const strip = $('stripBtn');
+    if (strip && !strip.classList.contains('hidden') && !strip.disabled) {
+      strip.focus({ preventScroll: true });
+      flashElement(strip);
+    } else if (state && state.cleanedFile) {
+      focusStep('download');
+    } else {
+      focusStep('review');
+    }
+    return;
+  }
+  if (name === 'download') {
+    const section = $('resultSection');
+    if (section && !section.classList.contains('hidden')) {
+      section.scrollIntoView({ behavior, block: 'start' });
+      section.focus({ preventScroll: true });
+    } else {
+      focusStep('clean');
+    }
+  }
+}
+
+/* ==== Sticky action bar state machine ==== */
+
+function updateActionBar() {
+  const bar = $('actionBar');
+  const stripBtn = $('stripBtn');
+  const downloadBtn = $('downloadBtn');
+  const resetBtn = $('resetBtn');
+  if (!bar || !stripBtn || !downloadBtn || !resetBtn) return;
+
+  if (!state || !state.file) {
+    bar.classList.add('hidden');
+    return;
+  }
+  bar.classList.remove('hidden');
+
+  const cleaned = !!state.cleanedFile;
+  const inspection = state.inspection;
+  const canClean = !!(inspection && inspection.canClean);
+  const residual = state.residualCount || 0;
+
+  $('barFileName').textContent = state.file.name;
+  $('barFileMeta').textContent = state.contextLine || formatBytes(state.file.size);
+
+  /* Strip button: visible until a cleaned copy exists. */
+  const stripVisible = !cleaned;
+  stripBtn.classList.toggle('hidden', !stripVisible);
+  stripBtn.disabled = state.cleaning || !canClean;
+  if (state.cleaning) {
+    stripBtn.classList.add('btn-primary');
+    stripBtn.classList.remove('btn-outline');
+    stripBtn.innerHTML = '<span class="spinner"></span> Cleaning…';
+  } else {
+    stripBtn.textContent = inspection ? stripButtonLabel(inspection) : 'Strip metadata safely';
+  }
+
+  /* Download: only once a cleaned copy exists. */
+  downloadBtn.classList.toggle('hidden', !cleaned);
+  downloadBtn.disabled = residual > 0;
+  downloadBtn.title = residual > 0
+    ? 'Blocked: sensitive metadata remains in the cleaned file'
+    : '';
+
+  /* Exactly one primary button at a time. */
+  const downloadIsPrimary = cleaned && residual === 0;
+  const stripIsPrimary = stripVisible && !state.cleaning && canClean;
+  stripBtn.classList.toggle('btn-primary', stripIsPrimary);
+  stripBtn.classList.toggle('btn-outline', stripVisible && !stripIsPrimary);
+  downloadBtn.classList.toggle('btn-primary', downloadIsPrimary);
+  downloadBtn.classList.toggle('btn-outline', cleaned && !downloadIsPrimary);
+}
+
+function resetReportChips() {
+  const chips = $('reportChips');
+  if (!chips) return;
+  chips.classList.add('hidden');
+  chips.querySelectorAll('.chip').forEach(chip => {
+    const active = chip.dataset.outcome === 'all';
+    chip.classList.toggle('is-active', active);
+    chip.setAttribute('aria-pressed', String(active));
+    const count = chip.querySelector('.chip-count');
+    if (count) count.textContent = '0';
+  });
+}
+
+function setActiveChip(outcome) {
+  document.querySelectorAll('#reportChips .chip').forEach(chip => {
+    const active = chip.dataset.outcome === outcome;
+    chip.classList.toggle('is-active', active);
+    chip.setAttribute('aria-pressed', String(active));
+  });
+}
+
 function resetStateUI() {
   if (state && state.urls) state.urls.forEach(revokeUrl);
   state = null;
-  ['fileSummary', 'previewGrid', 'metaSection', 'compatibilitySection', 'actionBar', 'resultSection', 'cleanedPanel'].forEach(id => {
+  currentStep = 'select';
+  renderStepNav();
+  ['fileSummary', 'previewGrid', 'metaSection', 'compatibilitySection', 'resultSection', 'cleanedPanel', 'metaInspecting', 'filterEmpty'].forEach(id => {
     const el = $(id);
     if (el) el.classList.add('hidden');
   });
   const metaBody = $('metaBody');
   const reportBody = $('reportBody');
   const techBody = $('techBody');
-  const keptBody = $('keptBody');
   if (metaBody) metaBody.innerHTML = '';
   if (reportBody) reportBody.innerHTML = '';
   if (techBody) techBody.innerHTML = '';
-  if (keptBody) keptBody.innerHTML = '';
   const privacySummary = $('privacySummary');
   if (privacySummary) { privacySummary.classList.add('hidden'); privacySummary.textContent = ''; }
-  const sensitiveTable = $('sensitiveTable');
-  if (sensitiveTable) sensitiveTable.classList.add('hidden');
+  const sensitiveWrap = $('sensitiveWrap');
+  if (sensitiveWrap) sensitiveWrap.classList.add('hidden');
   const technicalDetails = $('technicalDetails');
   if (technicalDetails) technicalDetails.classList.add('hidden');
-  const keptDetails = $('keptDetails');
-  if (keptDetails) keptDetails.classList.add('hidden');
   const metaEmpty = $('metaEmpty');
   const reportEmpty = $('reportEmpty');
   if (metaEmpty) metaEmpty.classList.add('hidden');
   if (reportEmpty) reportEmpty.classList.add('hidden');
+  const metaFilter = $('metaFilter');
+  if (metaFilter) { metaFilter.value = ''; metaFilter.classList.add('hidden'); }
+  const filterCount = $('filterCount');
+  if (filterCount) { filterCount.textContent = ''; filterCount.classList.add('hidden'); }
+  resetReportChips();
   const resultNotice = $('resultNotice');
   if (resultNotice) resultNotice.innerHTML = '';
   const originalPreview = $('originalPreview');
@@ -109,10 +296,26 @@ function resetStateUI() {
   if (cleanedPreview) cleanedPreview.innerHTML = 'Preview unavailable';
   const fileInput = $('fileInput');
   if (fileInput) fileInput.value = '';
-  const stripBtn = $('stripBtn');
-  if (stripBtn) { stripBtn.disabled = false; stripBtn.className = 'btn btn-primary'; stripBtn.innerHTML = 'Strip metadata safely'; }
-  const downloadBtn = $('downloadBtn');
-  if (downloadBtn) downloadBtn.disabled = false;
+  const dropZone = $('dropZone');
+  if (dropZone) {
+    dropZone.classList.remove('compact');
+    dropZone.setAttribute('aria-label', 'Choose a media file to inspect');
+  }
+  updateActionBar();
+}
+
+function openFilePicker() {
+  const input = $('fileInput');
+  if (input) input.click();
+}
+
+function resetAll() {
+  const hadFile = !!(state && state.file);
+  resetStateUI();
+  window.scrollTo({ top: 0, behavior: scrollMode() });
+  const zone = $('dropZone');
+  if (zone) zone.focus({ preventScroll: true });
+  if (hadFile) announce('Cleared. Choose a new file.');
 }
 
 function initEventHandlers() {
@@ -126,29 +329,60 @@ function initEventHandlers() {
     });
   });
 
-  ['dragleave', 'drop'].forEach(evt => {
-    dropZone.addEventListener(evt, e => {
+  dropZone.addEventListener('dragleave', () => {
+    dropZone.classList.remove('dragover');
+  });
+
+  dropZone.addEventListener('click', () => openFilePicker());
+
+  dropZone.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
       e.preventDefault();
-      dropZone.classList.remove('dragover');
-    });
+      openFilePicker();
+    }
   });
-
-  dropZone.addEventListener('drop', e => {
-    const files = e.dataTransfer.files;
-    if (files && files.length) handleFile(files[0]);
-  });
-
-  dropZone.addEventListener('click', () => fileInput.click());
 
   fileInput.addEventListener('change', e => {
     if (e.target.files && e.target.files.length) handleFile(e.target.files[0]);
   });
 
-  $('resetBtn').addEventListener('click', () => {
-    resetStateUI();
+  $('resetBtn').addEventListener('click', resetAll);
+  $('stripBtn').addEventListener('click', handleStrip);
+  $('downloadBtn').addEventListener('click', downloadCleaned);
+
+  $('metaFilter').addEventListener('input', applyMetaFilter);
+
+  $('reportChips').addEventListener('click', e => {
+    const chip = e.target.closest('.chip');
+    if (!chip) return;
+    setActiveChip(chip.dataset.outcome);
+    applyReportFilter(chip.dataset.outcome);
   });
 
-  $('stripBtn').addEventListener('click', handleStrip);
+  $('stepNav').addEventListener('click', e => {
+    const step = e.target.closest('.step');
+    if (step) focusStep(step.dataset.step);
+  });
+
+  const dialog = $('shortcutsDialog');
+  $('shortcutsHelpBtn').addEventListener('click', () => {
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+    const closeBtn = $('shortcutsCloseBtn');
+    if (closeBtn) closeBtn.focus();
+  });
+  $('shortcutsCloseBtn').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', e => {
+    if (e.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('close', () => {
+    const helpBtn = $('shortcutsHelpBtn');
+    if (helpBtn) helpBtn.focus();
+  });
+
+  document.addEventListener('click', onDelegatedClick);
+  document.addEventListener('keydown', onGlobalKeyDown);
+  initWindowDragDrop();
 }
 
 initEventHandlers();
@@ -157,26 +391,38 @@ async function handleFile(file) {
   resetStateUI();
   state = { file, urls: [] };
 
+  const dropZone = $('dropZone');
+  dropZone.classList.add('compact');
+  dropZone.setAttribute('aria-label', 'Replace file — drop another or click to browse');
+
   $('fileSummary').classList.remove('hidden');
   $('fileName').textContent = file.name;
   $('fileMeta').textContent = `${file.type || 'unknown type'} · ${formatBytes(file.size)}`;
+  $('metaInspecting').classList.remove('hidden');
+  setStep('review');
   setStatus('info', 'Inspecting');
-  $('actionBar').classList.remove('hidden');
-  $('stripBtn').disabled = true;
+  $('fileSummary').focus({ preventScroll: true });
 
   try {
     const inspection = await inspectFile(file);
     state.inspection = inspection;
+    $('metaInspecting').classList.add('hidden');
     renderInspection(inspection);
-    setStatus(inspection.canClean ? 'ok' : 'warn', inspection.canClean ? 'Ready to clean' : 'Inspect only');
+    const suffix = state.sensitiveCount
+      ? ` · ${state.sensitiveCount} sensitive`
+      : '';
+    setStatus(inspection.canClean ? 'ok' : 'warn',
+      inspection.canClean ? `Ready to clean${suffix}` : 'Inspect only');
   } catch (error) {
     console.error(error);
+    $('metaInspecting').classList.add('hidden');
     const metaEmpty = $('metaEmpty');
     if (metaEmpty) {
       metaEmpty.classList.remove('hidden');
       metaEmpty.textContent = error.message || 'Could not inspect this file.';
     }
     setStatus('danger', 'Inspection failed');
+    showToast(error.message || 'Could not inspect this file.', 'danger');
   }
 }
 
@@ -186,68 +432,129 @@ function setStatus(kind, text) {
     pill.className = `status-pill ${kind}`;
     pill.textContent = text;
   }
+  if (state) state.contextLine = text;
+  updateActionBar();
+  announce(text);
 }
 
 function renderInspection(inspection) {
+  state.metaRows = [];
   const body = $('metaBody');
   const techBody = $('techBody');
   body.innerHTML = '';
   techBody.innerHTML = '';
   const sensitive = inspection.fields.filter(field => field.risk === 'high' || field.risk === 'medium');
   const technical = inspection.fields.filter(field => field.risk !== 'high' && field.risk !== 'medium');
+  state.sensitiveCount = sensitive.length;
   const privacySummary = $('privacySummary');
-  const sensitiveTable = $('sensitiveTable');
+  const sensitiveWrap = $('sensitiveWrap');
   const technicalDetails = $('technicalDetails');
+  const metaFilter = $('metaFilter');
+  const filterCount = $('filterCount');
 
   if (!inspection.fields.length) {
     $('metaEmpty').classList.remove('hidden');
     privacySummary.classList.add('hidden');
-    sensitiveTable.classList.add('hidden');
+    sensitiveWrap.classList.add('hidden');
     technicalDetails.classList.add('hidden');
+    metaFilter.classList.add('hidden');
+    filterCount.classList.add('hidden');
   } else {
     $('metaEmpty').classList.add('hidden');
     if (sensitive.length) {
       privacySummary.textContent = `${sensitive.length} sensitive field${sensitive.length === 1 ? '' : 's'} found — review before sharing.`;
       privacySummary.classList.remove('hidden');
-      sensitiveTable.classList.remove('hidden');
+      sensitiveWrap.classList.remove('hidden');
       for (const field of sensitive) {
         const row = document.createElement('tr');
         row.innerHTML =
           `<td><div class="field-name"><strong>${escapeHtml(field.label)}</strong>` +
           `<span class="risk-badge ${escapeHtml(field.risk)}">${escapeHtml(field.risk)}</span></div>` +
           `<div class="meta-sub">${escapeHtml(field.source)}</div></td>` +
-          `<td>${escapeHtml(field.value)}</td>`;
+          `<td class="value-cell">${valueCellHtml(field.value)}</td>`;
         body.appendChild(row);
+        state.metaRows.push({
+          row,
+          text: `${field.label} ${field.value} ${field.source} ${field.risk}`.toLowerCase(),
+          groupHeader: null
+        });
       }
     } else {
       privacySummary.textContent = 'No sensitive metadata found. Only technical details were detected.';
       privacySummary.classList.remove('hidden');
-      sensitiveTable.classList.add('hidden');
+      sensitiveWrap.classList.add('hidden');
     }
     if (technical.length) {
       technicalDetails.classList.remove('hidden');
       $('techCount').textContent = String(technical.length);
+      const groups = new Map();
       for (const field of technical) {
-        const row = document.createElement('tr');
-        row.innerHTML =
-          `<td>${escapeHtml(field.label)}</td>` +
-          `<td>${escapeHtml(field.value)}</td>`;
-        techBody.appendChild(row);
+        const key = field.source || 'other';
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(field);
+      }
+      for (const [source, fields] of groups) {
+        const headerRow = document.createElement('tr');
+        headerRow.className = 'group-row';
+        headerRow.innerHTML = `<td colspan="2">${escapeHtml(source)}</td>`;
+        techBody.appendChild(headerRow);
+        for (const field of fields) {
+          const row = document.createElement('tr');
+          row.innerHTML =
+            `<td>${escapeHtml(field.label)}</td>` +
+            `<td class="value-cell">${valueCellHtml(field.value)}</td>`;
+          techBody.appendChild(row);
+          state.metaRows.push({
+            row,
+            text: `${field.label} ${field.value} ${source}`.toLowerCase(),
+            groupHeader: headerRow
+          });
+        }
       }
     } else {
       technicalDetails.classList.add('hidden');
     }
+    metaFilter.classList.remove('hidden');
+    applyMetaFilter();
   }
   $('metaSection').classList.remove('hidden');
   const original = $('originalPreview');
   original.innerHTML = '';
   original.appendChild(makePreview(inspection.file, inspection));
   $('previewGrid').classList.remove('hidden');
-  const stripBtn = $('stripBtn');
-  stripBtn.disabled = !inspection.canClean;
-  stripBtn.className = inspection.canClean ? 'btn btn-primary' : 'btn btn-outline';
-  stripBtn.textContent = stripButtonLabel(inspection);
+  updateActionBar();
   renderCompatibility(inspection);
+}
+
+function applyMetaFilter() {
+  const input = $('metaFilter');
+  if (!input || !state || !state.metaRows) return;
+  const query = input.value.trim().toLowerCase();
+  let visible = 0;
+  const groupVisible = new Map();
+  for (const item of state.metaRows) {
+    const match = !query || item.text.includes(query);
+    item.row.classList.toggle('hidden', !match);
+    if (match) {
+      visible++;
+      if (item.groupHeader) {
+        groupVisible.set(item.groupHeader, (groupVisible.get(item.groupHeader) || 0) + 1);
+      }
+    }
+  }
+  for (const item of state.metaRows) {
+    if (item.groupHeader) {
+      item.groupHeader.classList.toggle('hidden', !groupVisible.get(item.groupHeader));
+    }
+  }
+  const total = state.metaRows.length;
+  const filterCount = $('filterCount');
+  filterCount.textContent = query
+    ? `Showing ${visible} of ${total} fields`
+    : `${total} field${total === 1 ? '' : 's'}`;
+  filterCount.classList.remove('hidden');
+  const filterEmpty = $('filterEmpty');
+  filterEmpty.classList.toggle('hidden', !(query && visible === 0));
 }
 
 function stripButtonLabel(inspection) {
@@ -261,6 +568,7 @@ function renderCompatibility(inspection) {
   const compatibility = inspection.compatibility;
   if (!compatibility) {
     section.classList.add('hidden');
+    updateActionBar();
     return;
   }
 
@@ -283,6 +591,7 @@ function renderCompatibility(inspection) {
   notice.innerHTML =
     `<strong>Social media:</strong> ${escapeHtml(verdict)}` +
     (detailItems.length ? `<details class="compat-details"><summary>Details</summary>${detailItems.join('')}</details>` : '');
+  updateActionBar();
 }
 
 /* ---- Detection and dispatch ---- */
@@ -574,11 +883,10 @@ function mimeForFormat(format, fallback) {
 }
 
 async function handleStrip() {
-  if (!state || !state.inspection || !state.inspection.canClean) return;
-  const button = $('stripBtn');
-  const originalLabel = button.textContent;
-  button.disabled = true;
-  button.innerHTML = '<span class="spinner"></span> Cleaning…';
+  if (!state || !state.inspection || !state.inspection.canClean || state.cleanedFile) return;
+  state.cleaning = true;
+  setStep('clean');
+  updateActionBar();
   setStatus('info', 'Cleaning');
 
   try {
@@ -625,66 +933,64 @@ async function handleStrip() {
       inspection
     });
     setStatus(residual.length ? 'danger' : 'ok',
-      residual.length ? 'Residual metadata' :
-      (cleaned.compatibility ? 'Verified clean & social-ready' : 'Verified clean'));
+      residual.length
+        ? `${residual.length} residual field${residual.length === 1 ? '' : 's'} — download blocked`
+        : (cleaned.compatibility ? 'Verified clean & social-ready' : 'Verified clean'));
   } catch (error) {
     console.error(error);
     $('resultSection').classList.remove('hidden');
     $('resultNotice').innerHTML = `<div class="notice danger">${escapeHtml(error.message || 'Cleaning failed. The original file was not uploaded.')}</div>`;
     setStatus('danger', 'Cleaning failed');
+    showToast(error.message || 'Cleaning failed.', 'danger');
   } finally {
-    button.disabled = false;
-    button.textContent = originalLabel;
+    state.cleaning = false;
+    updateActionBar();
   }
 }
 
 function renderResult(result) {
   const { diff, residual } = result;
-  $('resultSection').classList.remove('hidden');
-  const changedRows = [
-    ...diff.removed.map(field => ({ outcome: 'Removed', field })),
-    ...diff.changed.map(field => ({ outcome: 'Changed', field })),
-    ...diff.added.map(field => ({ outcome: 'Added', field }))
+  state.residualCount = residual.length;
+  const section = $('resultSection');
+  section.classList.remove('hidden');
+  setStep('download');
+
+  const rows = [
+    ...diff.removed.map(field => ({ outcome: 'removed', field })),
+    ...diff.changed.map(field => ({ outcome: 'changed', field })),
+    ...diff.added.map(field => ({ outcome: 'added', field })),
+    ...diff.kept.map(field => ({ outcome: 'kept', field }))
   ];
 
   const body = $('reportBody');
   body.innerHTML = '';
-  if (!changedRows.length) {
-    $('reportEmpty').classList.remove('hidden');
-  } else {
-    $('reportEmpty').classList.add('hidden');
-    for (const row of changedRows) {
-      const field = row.field;
-      const value = row.outcome === 'Changed'
-        ? `${field.value} → ${field.afterValue}`
-        : field.value;
-      const cls = row.outcome.toLowerCase();
-      const tr = document.createElement('tr');
-      tr.className = cls;
-      tr.innerHTML =
-        `<td><span class="outcome ${cls}">${row.outcome}</span></td>` +
-        `<td><strong>${escapeHtml(field.label)}</strong></td>` +
-        `<td>${escapeHtml(value)}</td>`;
-      body.appendChild(tr);
-    }
+  state.reportRows = [];
+  for (const row of rows) {
+    const field = row.field;
+    const value = row.outcome === 'changed' ? `${field.value} → ${field.afterValue}` : field.value;
+    const cls = row.outcome;
+    const tr = document.createElement('tr');
+    tr.className = cls;
+    tr.dataset.outcome = cls;
+    tr.innerHTML =
+      `<td><span class="outcome ${cls}">${OUTCOME_LABEL[cls]}</span></td>` +
+      `<td><strong>${escapeHtml(field.label)}</strong></td>` +
+      `<td class="value-cell">${valueCellHtml(value)}</td>`;
+    body.appendChild(tr);
+    state.reportRows.push({ row: tr, outcome: cls });
   }
 
-  const keptDetails = $('keptDetails');
-  const keptBody = $('keptBody');
-  keptBody.innerHTML = '';
-  if (diff.kept.length) {
-    keptDetails.classList.remove('hidden');
-    $('keptCount').textContent = String(diff.kept.length);
-    for (const field of diff.kept) {
-      const tr = document.createElement('tr');
-      tr.innerHTML =
-        `<td>${escapeHtml(field.label)}</td>` +
-        `<td>${escapeHtml(field.value)}</td>`;
-      keptBody.appendChild(tr);
+  for (const key of ['removed', 'changed', 'added', 'kept']) {
+    const chip = document.querySelector(`#reportChips .chip[data-outcome="${key}"]`);
+    if (chip) {
+      const count = chip.querySelector('.chip-count');
+      if (count) count.textContent = String(diff[key].length);
     }
-  } else {
-    keptDetails.classList.add('hidden');
   }
+  const chips = $('reportChips');
+  chips.classList.toggle('hidden', rows.length === 0);
+  setActiveChip('all');
+  applyReportFilter('all');
 
   $('statMethod').textContent = result.cleaned.method;
   $('statRemoved').textContent = String(diff.removed.length);
@@ -720,14 +1026,44 @@ function renderResult(result) {
   $('resultNotice').innerHTML = residualText + socialNotice + fallbackText + addedWarning + unchangedNotice + actions;
   renderCompatibility(result.after);
 
-  $('downloadBtn').disabled = residual.length > 0;
   $('cleanedPreview').innerHTML = '';
   $('cleanedPreview').appendChild(makePreview(result.after.file, result.after));
   $('cleanedPanel').classList.remove('hidden');
+
+  section.scrollIntoView({ behavior: scrollMode(), block: 'start' });
+  section.focus({ preventScroll: true });
+  const downloadBtn = $('downloadBtn');
+  if (downloadBtn && !downloadBtn.classList.contains('hidden') && !downloadBtn.disabled) {
+    flashElement(downloadBtn);
+  }
 }
 
-$('downloadBtn').addEventListener('click', () => {
+function applyReportFilter(outcome) {
+  const rows = state.reportRows || [];
+  let visible = 0;
+  for (const item of rows) {
+    const show = outcome === 'all' ? item.outcome !== 'kept' : item.outcome === outcome;
+    item.row.classList.toggle('hidden', !show);
+    if (show) visible++;
+  }
+  const empty = $('reportEmpty');
+  if (!rows.length || visible === 0) {
+    empty.classList.remove('hidden');
+    empty.textContent = !rows.length || outcome === 'all'
+      ? 'No metadata fields changed.'
+      : `No ${OUTCOME_LABEL[outcome].toLowerCase()} fields.`;
+  } else {
+    empty.classList.add('hidden');
+  }
+}
+
+function downloadCleaned() {
   if (!state || !state.cleanedFile) return;
+  const button = $('downloadBtn');
+  if (button.disabled) {
+    showToast('Download is blocked until residual metadata is resolved.', 'danger');
+    return;
+  }
   const url = URL.createObjectURL(state.cleanedFile);
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -736,5 +1072,124 @@ $('downloadBtn').addEventListener('click', () => {
   anchor.click();
   anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
-});
+  showToast('Download started', 'ok');
+}
+
+/* ==== Delegated interactions ==== */
+
+async function onDelegatedClick(event) {
+  const button = event.target.closest('.copy-btn');
+  if (!button) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const text = button.getAttribute('data-copy') || '';
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    copied = true;
+  } catch {
+    try {
+      const helper = document.createElement('textarea');
+      helper.value = text;
+      helper.style.position = 'fixed';
+      helper.style.opacity = '0';
+      document.body.appendChild(helper);
+      helper.select();
+      copied = document.execCommand('copy');
+      helper.remove();
+    } catch {
+      copied = false;
+    }
+  }
+  showToast(copied ? 'Value copied to clipboard' : 'Could not copy value', copied ? 'ok' : 'danger');
+}
+
+function onGlobalKeyDown(event) {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  const target = event.target;
+  if (target instanceof HTMLElement &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' || target.isContentEditable)) return;
+  const dialog = $('shortcutsDialog');
+  if (dialog && dialog.open) return; // Esc and Tab are handled natively while open
+  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  if (key === '?') {
+    event.preventDefault();
+    $('shortcutsHelpBtn').click();
+    return;
+  }
+  if (key === 'o') {
+    event.preventDefault();
+    openFilePicker();
+    return;
+  }
+  if (key === 's') {
+    const strip = $('stripBtn');
+    if (strip && !strip.classList.contains('hidden') && !strip.disabled) {
+      event.preventDefault();
+      handleStrip();
+    }
+    return;
+  }
+  if (key === 'd') {
+    const download = $('downloadBtn');
+    if (download && !download.classList.contains('hidden')) {
+      event.preventDefault();
+      downloadCleaned();
+    }
+    return;
+  }
+  if (key === 'n') {
+    event.preventDefault();
+    resetAll();
+  }
+}
+
+/* ==== Page-wide drag & drop ==== */
+
+const hasDragFiles = (event) =>
+  !!(event.dataTransfer && Array.from(event.dataTransfer.types || []).includes('Files'));
+
+let dragDepth = 0;
+
+function hideDropOverlay() {
+  dragDepth = 0;
+  const overlay = $('dropOverlay');
+  if (overlay) overlay.classList.add('hidden');
+}
+
+function initWindowDragDrop() {
+  window.addEventListener('dragenter', event => {
+    if (!hasDragFiles(event)) return;
+    event.preventDefault();
+    dragDepth++;
+    const overlay = $('dropOverlay');
+    if (overlay) overlay.classList.remove('hidden');
+  });
+
+  window.addEventListener('dragover', event => {
+    if (hasDragFiles(event)) event.preventDefault();
+  });
+
+  window.addEventListener('dragleave', event => {
+    if (!hasDragFiles(event)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) hideDropOverlay();
+  });
+
+  window.addEventListener('drop', event => {
+    if (!hasDragFiles(event)) return;
+    event.preventDefault();
+    hideDropOverlay();
+    const files = event.dataTransfer.files;
+    if (files && files.length) handleFile(files[0]);
+  });
+
+  window.addEventListener('blur', hideDropOverlay);
+}
+
+/* ==== Initial paint ==== */
+
+renderStepNav();
+updateActionBar();
 
